@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>家庭整合系統</title>
+  <!-- v2.1：放在 GitHub Pages 時使用（在 Apps Script 開啟時這幾行沒有作用） -->
+  <meta name="theme-color" content="#2f6fb0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="家庭">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <script src="config.js"></script>
+  <style>
+:root {
+  --bg: #f6f5f2; --card: #ffffff; --ink: #1f2328; --ink2: #5f6368; --ink3: #9aa0a6; --line: #e4e2dd;
+  --accent: #2f6fb0; --accent-soft: #e6eef8; --good: #2e9b6a; --warn: #d08a00; --bad: #c4443a;
+  --radius: 12px; --nav-h: 62px; --safe-b: env(safe-area-inset-bottom, 0px);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; -webkit-text-size-adjust: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* 版面 */
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  background: rgba(246,245,242,.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.topbar h1 { font-size: 17px; margin: 0; flex: 1; }
+.me-chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+main { padding: 12px 12px calc(var(--nav-h) + var(--safe-b) + 84px); max-width: 980px; margin: 0 auto; }
+.view { display: none; } .view.active { display: block; }
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: var(--safe-b); height: calc(var(--nav-h) + var(--safe-b)); }
+nav.tabs button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; font-size: 11px; color: var(--ink2); }
+nav.tabs button .ic { font-size: 20px; line-height: 1; }
+nav.tabs button.active { color: var(--accent); font-weight: 600; }
+.fab { position: fixed; right: 18px; bottom: calc(var(--nav-h) + var(--safe-b) + 16px); z-index: 31; width: 56px; height: 56px;
+  border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 28px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+
+/* 元件 */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+.card h2 .sp { flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row.wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: var(--ink2); } .small { font-size: 12px; } .tiny { font-size: 11px; color: var(--ink3); }
+.num { font-variant-numeric: tabular-nums; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 14px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--bad); border-color: #f0c9c5; }
+.btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.btn:disabled { opacity: .5; }
+.iconbtn { border: 0; background: none; font-size: 18px; padding: 4px 8px; color: var(--ink2); }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 999px;
+  padding: 5px 11px; font-size: 13px; user-select: none; }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chip .dot, .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.seg button { border: 0; background: none; padding: 6px 12px; font-size: 13px; }
+.seg button.on { background: var(--accent); color: #fff; }
+.badge { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px; background: #eee; }
+.badge.good { background: #e3f4ec; color: var(--good); } .badge.warn { background: #fdf1d8; color: var(--warn); } .badge.bad { background: #fbe4e2; color: var(--bad); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.list li:last-child { border-bottom: 0; }
+.list li.tap { cursor: pointer; }
+.empty { text-align: center; color: var(--ink3); padding: 18px 0; font-size: 13px; }
+.bar { height: 8px; border-radius: 4px; background: #eeece7; overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 4px; background: var(--good); }
+.bar.warn > i { background: var(--warn); } .bar.bad > i { background: var(--bad); }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.stat .k { font-size: 12px; color: var(--ink2); } .stat .v { font-size: 18px; font-weight: 700; margin-top: 2px; }
+
+/* 篩選列 */
+.filters { display: flex; flex-direction: column; gap: 8px; }
+.fgroup { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fgroup .gbox { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; min-width: 76px; cursor: pointer; user-select: none; }
+.tri { width: 18px; height: 18px; border: 2px solid var(--ink3); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: #fff; }
+.tri.all { background: var(--accent); border-color: var(--accent); }
+.tri.some { background: var(--accent); border-color: var(--accent); }
+.tri.all::after { content: '✓'; } .tri.some::after { content: '–'; font-weight: 700; }
+
+/* 月曆 */
+.calhead { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.calhead .title { font-weight: 700; font-size: 16px; flex: 1; text-align: center; }
+.grid7 { display: grid; grid-template-columns: repeat(7, 1fr); }
+.dow { text-align: center; font-size: 11px; color: var(--ink2); padding: 4px 0; }
+.cell { min-height: 92px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding: 3px; font-size: 11px; cursor: pointer; overflow: hidden; background: var(--card); }
+.grid7 .cell:nth-child(7n) { border-right: 1px solid var(--line); }
+.cell.other { background: #faf9f7; color: var(--ink3); }
+.cell.today .d { background: var(--accent); color: #fff; border-radius: 50%; }
+.cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cell .d { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; font-weight: 600; font-size: 12px; }
+.pill { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; padding: 1px 4px; margin-top: 2px;
+  border-left: 3px solid var(--c, #999); background: color-mix(in srgb, var(--c, #999) 12%, white); }
+.more { color: var(--ink2); padding-left: 4px; }
+.dots { display: none; gap: 2px; margin-top: 3px; flex-wrap: wrap; }
+.calgrid-wrap { border-bottom: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+@media (max-width: 600px) {
+  /* 手機：月曆卡片延伸到螢幕兩側邊緣，格子內直接顯示文字 */
+  .calcard { margin-left: -12px; margin-right: -12px; border-radius: 0; border-left: 0; border-right: 0; padding-left: 0; padding-right: 0; }
+  .calcard .calhead, .calcard > .row, .calcard .subtotal { padding-left: 12px; padding-right: 12px; }
+  .calcard .calgrid-wrap { border-radius: 0; }
+  .calcard .daylist { padding: 0 12px; }
+  .calcard .grid7 .cell:nth-child(7n) { border-right: 0; }
+  .cell { min-height: 84px; padding: 2px 1px; }
+  .cell .d { width: 18px; height: 18px; font-size: 11px; }
+  .cell .pill { font-size: 10px; line-height: 13px; padding: 0 2px; margin-top: 1px; border-left-width: 2px; border-radius: 2px;
+    text-overflow: clip; letter-spacing: -.2px; }
+  .cell .more { font-size: 10px; padding-left: 2px; line-height: 12px; display: block; }
+}
+.daylist .evt { display: flex; gap: 10px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.daylist .evt .bar-c { width: 4px; align-self: stretch; border-radius: 2px; background: var(--c, #999); }
+.datehead { font-weight: 700; font-size: 13px; color: var(--ink2); margin: 14px 0 2px; }
+.subtotal { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+
+/* 表單 / 對話框 */
+.mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--card); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + var(--safe-b)); animation: up .18s ease-out; }
+@media (min-width: 700px) { .mask { align-items: center; } .sheet { border-radius: 16px; } }
+@keyframes up { from { transform: translateY(30px); opacity: .6; } to { transform: none; opacity: 1; } }
+.sheet h3 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; }
+.sheet h3 .sp { flex: 1; }
+.field { margin-bottom: 12px; }
+.field > label { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 4px; }
+.field input:not([type=checkbox]), .field select, .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: #fff; }
+.field input.big { font-size: 24px; font-weight: 700; }
+.field textarea { min-height: 70px; }
+.field .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+.actions .left { margin-right: auto; }
+.toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 90px); transform: translateX(-50%); background: #222; color: #fff;
+  padding: 9px 16px; border-radius: 10px; font-size: 14px; z-index: 60; max-width: 90vw; white-space: pre-line; }
+.loading { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70; background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200% 100%; animation: ld 1s linear infinite; }
+@keyframes ld { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* 加扣分 */
+/* v2.0 登入、待確認 */
+.login { position: fixed; inset: 0; z-index: 45; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.login-box { width: 100%; max-width: 380px; text-align: center; }
+.login-box h2 { margin: 0 0 4px; font-size: 22px; }
+.login-box .who { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.login-box .who button { border: 2px solid var(--line); background: var(--card); border-radius: 16px; padding: 18px 8px; font-size: 18px; font-weight: 700; }
+.login-box .who button .tiny { display: block; font-weight: 400; margin-top: 4px; }
+nav.tabs button { position: relative; }
+nav.tabs button .tabbadge { position: absolute; top: 4px; left: 50%; margin-left: 8px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--bad); color: #fff;
+  font-size: 11px; line-height: 18px; padding: 0 5px; font-weight: 700; }
+body.kidmode nav.tabs button[data-view="acc"], body.kidmode nav.tabs button[data-view="memo"],
+body.kidmode nav.tabs button[data-view="report"], body.kidmode nav.tabs button[data-view="settings"] { display: none; }
+.pend { border-left: 4px solid var(--warn); }
+.pend-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pend-item:last-child { border-bottom: 0; }
+.pend-item .acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.pend-item .acts .btn { flex: 1; min-width: 80px; }
+.quote { background: #f4f2ee; border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-size: 13px; }
+.kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.kid { background: var(--card); border: 2px solid var(--line); border-radius: var(--radius); padding: 12px; cursor: pointer; position: relative; }
+.kid.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 8%, white); }
+.kid .nm { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.kid .bal { font-size: 28px; font-weight: 800; margin: 4px 0; }
+.kid .wk { font-size: 12px; color: var(--ink2); }
+.kid .check { position: absolute; top: 10px; right: 10px; font-size: 18px; color: var(--c); }
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.rule { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 10px; text-align: left; }
+.rule b { display: block; font-size: 18px; }
+.rule.plus b { color: var(--good); } .rule.minus b { color: var(--bad); }
+
+/* 設定表格 */
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font-weight: 600; color: var(--ink2); padding: 6px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl input:not([type=checkbox]), .tbl select { width: 100%; border: 1px solid transparent; border-radius: 6px; padding: 6px; background: transparent; min-width: 60px; }
+.tbl input:focus, .tbl select:focus { border-color: var(--accent); background: #fff; outline: none; }
+.tbl input[type=color] { padding: 0; width: 34px; height: 28px; min-width: 0; }
+.tbl tr.child td:first-child { padding-left: 22px; }
+.tbl tr.dirty { background: #fffbe8; }
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tbl-wrap .tbl { min-width: 560px; }
+.tbl-wrap.compact .tbl { min-width: 0; }
+.tbl td.mv { white-space: nowrap; width: 76px; }
+.tbl td.mv button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; width: 32px; height: 30px; font-size: 12px; color: var(--ink2); margin-right: 4px; }
+details.sec { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; }
+details.sec > summary { padding: 13px 14px; font-weight: 600; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.sec > summary::after { content: '›'; margin-left: auto; transition: transform .15s; color: var(--ink3); font-size: 18px; }
+details.sec[open] > summary::after { transform: rotate(90deg); }
+details.sec > .body { padding: 0 14px 14px; }
+.chart-box { position: relative; height: 240px; }
+pre.help { white-space: pre-wrap; background: #f4f3ef; border-radius: 10px; padding: 10px; font-size: 13px; }
+</style>
+
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="viewTitle">行事曆</h1>
+    <button class="me-chip" id="meChip" onclick="App.pickMe()">選擇身分</button>
+  </header>
+
+  <main>
+    <section class="view" id="view-calendar"></section>
+    <section class="view" id="view-points"></section>
+    <section class="view" id="view-acc"></section>
+    <section class="view" id="view-memo"></section>
+    <section class="view" id="view-report"></section>
+    <section class="view" id="view-settings"></section>
+  </main>
+
+  <button class="fab" id="fab" aria-label="新增" onclick="App.quickAdd()">＋</button>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="calendar"><span class="ic">📅</span>行事曆</button>
+    <button data-view="points"><span class="ic">⭐</span>加扣分</button>
+    <button data-view="acc"><span class="ic">💰</span>記帳</button>
+    <button data-view="memo"><span class="ic">🔔</span>提醒</button>
+    <button data-view="report"><span class="ic">📊</span>報表</button>
+    <button data-view="settings"><span class="ic">⚙️</span>設定</button>
+  </nav>
+
+  <script>
+/* ============================================================
+ * js_core — 共用：API 呼叫、查表、格式、對話框、表單、路由
+ * ============================================================ */
+
+const Views = {};
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('fh_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('fh_' + k, JSON.stringify(v)); } catch (e) { /* 預覽或隱私模式下忽略 */ } }
+};
+
+/* ---------- API ---------- */
+let _loading = 0;
+function setLoading(d) {
+  _loading = Math.max(0, _loading + d);
+  let bar = document.getElementById('loadingBar');
+  if (_loading && !bar) { bar = document.createElement('div'); bar.id = 'loadingBar'; bar.className = 'loading'; document.body.appendChild(bar); }
+  if (!_loading && bar) bar.remove();
+}
+/**
+ * 呼叫後端：
+ *  - 在 Apps Script 網址開啟 → google.script.run
+ *  - 在 GitHub Pages 開啟 → fetch 到 config.js 設定的 Apps Script 部署網址（POST ?src=api）
+ */
+function backend(action, params, token) {
+  if (window.google && google.script && google.script.run) {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).api(action, params, token);
+    });
+  }
+  const url = ((window.FH_CONFIG || {}).apiUrl || '').trim();
+  if (!/^https?:\/\//.test(url)) return Promise.reject(new Error('尚未設定 config.js 的 apiUrl（Apps Script 部署網址）'));
+  return fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + 'src=api', {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // 用 text/plain 才不會被瀏覽器先送 OPTIONS
+    body: JSON.stringify({ action, params, token })
+  }).then(r => { if (!r.ok) throw new Error('連線失敗（' + r.status + '）'); return r.json(); })
+    .catch(e => { throw new Error(/Failed to fetch|NetworkError|Load failed/.test(e.message) ? '無法連線，請檢查網路' : e.message); });
+}
+function api(action, params) {
+  setLoading(1);
+  return backend(action, params || {}, LS.get('token', '')).then(r => {
+    setLoading(-1);
+    if (!r || !r.ok) throw new Error(r ? r.error : '沒有回應');
+    return r.data;
+  }, e => { setLoading(-1); throw e; }).catch(e => {
+    if (String(e && e.message) === 'NEED_LOGIN' && action !== 'init') { App.showLogin(); throw new Error('請重新登入'); }
+    throw e;
+  });
+}
+/** 呼叫 API，失敗顯示訊息；成功可顯示 okMsg 並通知各頁更新 */
+async function run(action, params, okMsg) {
+  try {
+    const d = await api(action, params);
+    if (okMsg) toast(okMsg);
+    if (!/^(bootstrap|calendar\.get|.*\.(list|summary|search|report|overview|trend|get|budgetSuggest))$/.test(action)) App.changed(action);
+    return d;
+  } catch (e) { toast('⚠ ' + (e.message || e)); throw e; }
+}
+
+/* ---------- 格式 ---------- */
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function money(n) { const v = Math.round(Number(n) || 0); return (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US'); }
+function pad2(n) { return ('0' + n).slice(-2); }
+function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function todayStr() { return ymd(new Date()); }
+function parseYmd(s) { const p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+function addMonths(s, n) { const d = parseYmd(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return ymd(d); }
+function addCycle(s, v, unit) { v = Number(v) || 0; if (!v) return ''; return unit === 'day' ? addDays(s, v) : unit === 'week' ? addDays(s, v * 7) : unit === 'year' ? addMonths(s, v * 12) : addMonths(s, v); }
+function mmdd(s) { const p = String(s).split('-'); return Number(p[1]) + '/' + Number(p[2]); }
+function weekday(s) { return '日一二三四五六'[parseYmd(s).getDay()]; }
+function monthLabel(ym) { const p = ym.split('-'); return p[0] + ' 年 ' + Number(p[1]) + ' 月'; }
+function daysLeftText(n) { return n > 0 ? n + ' 天後' : n === 0 ? '今天' : '過期 ' + (-n) + ' 天'; }
+
+/* ---------- 查表 ---------- */
+const D = {
+  get b() { return App.boot; },
+  members(all) { return D.b.members.filter(m => all || m.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  member(id) { return D.b.members.find(m => m.member_id === id); },
+  parents() { return D.members().filter(m => m.role === 'parent'); },
+  kids() { return D.members().filter(m => m.role === 'child'); },
+  payers() { return [{ id: 'FUND', name: D.b.fund.name, color: D.b.fund.color }].concat(D.parents().map(m => ({ id: m.member_id, name: m.name, color: m.color }))); },
+  name(id) { if (id === 'FUND') return D.b.fund.name; if (id === 'ALL') return '全家'; const m = D.member(id); return m ? m.name : (id || ''); },
+  color(id) { if (id === 'FUND') return D.b.fund.color; const m = D.member(id); return (m && m.color) || '#999'; },
+  cat(id) { return D.b.categories.find(c => c.cat_id === id); },
+  cats(module, kind) { return D.b.categories.filter(c => c.module === module && (!kind || c.kind === kind) && c.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  parentsOf(module, kind) { return D.cats(module, kind).filter(c => !c.parent_id); },
+  subsOf(pid) { return D.b.categories.filter(c => c.parent_id === pid && c.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  catLabel(id) { const c = D.cat(id); if (!c) return '未分類'; if (!c.parent_id) return c.name; const p = D.cat(c.parent_id); return (p ? p.name + '›' : '') + c.name; },
+  catColor(id) { const c = D.cat(id); if (!c) return '#999'; if (c.color) return c.color; const p = D.cat(c.parent_id); return (p && p.color) || '#999'; },
+  rules() { return D.b.rules.filter(r => r.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  rule(id) { return D.b.rules.find(r => r.rule_id === id); },
+  accounts() { return D.b.accounts.filter(a => a.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  setting(k, d) { const v = D.b.settings[k]; return v === undefined || v === '' ? d : v; },
+  holdings(all) { return (D.b.holdings || []).filter(h => all || h.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+  INV_COLOR: '#1f7a8c',
+  INV_COLORS: ['#1f7a8c', '#6a4c93', '#b5651d', '#3d7d3a', '#a23b72', '#4361ee', '#8d6e63', '#d1495b'],
+  invColor(code) { const i = D.holdings(true).findIndex(h => h.code === code); return D.INV_COLORS[(i < 0 ? 0 : i) % D.INV_COLORS.length]; }
+};
+function opt(list, vk, lk) { return list.map(x => ({ value: x[vk], label: x[lk], color: x.color })); }
+
+/* ---------- 提示 / 對話框 ---------- */
+function toast(msg, ms) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms || 2200);
+}
+function openSheet(inner, opts) {
+  opts = opts || {};
+  const mask = document.createElement('div'); mask.className = 'mask';
+  const sheet = document.createElement('div'); sheet.className = 'sheet';
+  if (typeof inner === 'string') sheet.innerHTML = inner; else sheet.appendChild(inner);
+  mask.appendChild(sheet); document.body.appendChild(mask);
+  const close = () => { mask.remove(); if (opts.onClose) opts.onClose(); };
+  mask.addEventListener('click', e => { if (e.target === mask) close(); });
+  return { el: sheet, close };
+}
+function actionSheet(title, items) {
+  const s = openSheet(`<h3>${esc(title)}</h3><div class="list-actions"></div>`);
+  const box = s.el.querySelector('.list-actions');
+  items.filter(Boolean).forEach(it => {
+    const b = document.createElement('button'); b.className = 'btn ' + (it.cls || ''); b.style.cssText = 'display:block;width:100%;margin-bottom:8px;text-align:left';
+    b.innerHTML = it.html || esc(it.text); b.onclick = () => { s.close(); it.fn(); }; box.appendChild(b);
+  });
+  const c = document.createElement('button'); c.className = 'btn'; c.style.cssText = 'display:block;width:100%'; c.textContent = '取消'; c.onclick = s.close; box.appendChild(c);
+  return s;
+}
+function confirmBox(msg, okText) {
+  return new Promise(res => {
+    const s = openSheet(`<h3 style="white-space:pre-line;line-height:1.5">${esc(msg)}</h3><div class="actions"><button class="btn" data-a="n">取消</button><button class="btn danger" data-a="y">${esc(okText || '確定')}</button></div>`, { onClose: () => res(false) });
+    s.el.querySelector('[data-a=n]').onclick = () => s.close();
+    s.el.querySelector('[data-a=y]').onclick = () => { res(true); s.el.parentNode.remove(); };
+  });
+}
+
+/* ---------- 表單 ----------
+ * openForm({ title, fields, values, submitText, onSubmit(vals) → Promise, extra:[{text,cls,fn(vals,close)}], onChange(vals,key) })
+ * field: { key, label, type, options|fn, show(vals), big, placeholder, catModule, kind(vals), min, step, help, required }
+ * type: text | number | date | select | textarea | chips(單選) | multichips | checkbox | seg | catpick | html
+ */
+function openForm(cfg) {
+  const vals = Object.assign({}, cfg.values || {});
+  const wrap = document.createElement('div');
+  const s = openSheet(wrap);
+  const optsOf = f => (typeof f.options === 'function' ? f.options(vals) : f.options) || [];
+  function fieldHtml(f) {
+    const id = 'f_' + f.key;
+    const v = vals[f.key];
+    const lab = f.label ? `<label for="${id}">${esc(f.label)}</label>` : '';
+    let inner = '';
+    switch (f.type) {
+      case 'html': return `<div class="field">${typeof f.html === 'function' ? f.html(vals) : f.html}</div>`;
+      case 'textarea': inner = `<textarea id="${id}" data-k="${f.key}" placeholder="${esc(f.placeholder || '')}">${esc(v || '')}</textarea>`; break;
+      case 'select': inner = `<select id="${id}" data-k="${f.key}">${optsOf(f).map(o => `<option value="${esc(o.value)}" ${String(o.value) === String(v == null ? '' : v) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`; break;
+      case 'chips': case 'multichips': case 'seg': {
+        const multi = f.type === 'multichips';
+        const cur = multi ? (Array.isArray(v) ? v : String(v || '').split(',').filter(Boolean)) : [v];
+        if (f.type === 'seg') inner = `<div class="seg">${optsOf(f).map(o => `<button type="button" data-k="${f.key}" data-v="${esc(o.value)}" class="${cur.includes(o.value) ? 'on' : ''}">${esc(o.label)}</button>`).join('')}</div>`;
+        else inner = `<div class="chips">${optsOf(f).map(o => `<span class="chip ${cur.map(String).includes(String(o.value)) ? 'on' : ''}" data-k="${f.key}" data-v="${esc(o.value)}" data-multi="${multi ? 1 : ''}">${o.color ? `<i class="dot" style="background:${esc(o.color)}"></i>` : ''}${esc(o.label)}</span>`).join('')}</div>`;
+        break;
+      }
+      case 'checkbox': return `<div class="field"><label class="row" style="color:var(--ink)"><input type="checkbox" data-k="${f.key}" ${v ? 'checked' : ''}> ${esc(f.label)}</label></div>`;
+      case 'catpick': {
+        const kind = typeof f.kind === 'function' ? f.kind(vals) : f.kind;
+        const parents = D.parentsOf(f.catModule || 'acc', kind);
+        const curCat = D.cat(v);
+        let pid = curCat ? (curCat.parent_id || curCat.cat_id) : '';
+        if (!parents.some(p => p.cat_id === pid)) pid = parents[0] ? parents[0].cat_id : '';
+        const subs = pid ? D.subsOf(pid) : [];
+        const valid = curCat && (subs.length ? subs.some(c => c.cat_id === curCat.cat_id) : curCat.cat_id === pid);
+        if (!valid) vals[f.key] = subs.length ? subs[0].cat_id : pid;
+        inner = `<div class="row"><select data-cat-parent="${f.key}" class="grow">${parents.map(p => `<option value="${p.cat_id}" ${p.cat_id === pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+          ${subs.length ? `<select data-k="${f.key}" class="grow">${subs.map(c => `<option value="${c.cat_id}" ${c.cat_id === vals[f.key] ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : ''}</div>`;
+        break;
+      }
+      default: {
+        const sug = typeof f.suggest === 'function' ? f.suggest(vals) : f.suggest;
+        inner = `<input id="${id}" data-k="${f.key}" type="${f.type || 'text'}" ${f.type === 'number' ? 'inputmode="decimal"' : f.type === 'password' ? 'inputmode="numeric" autocomplete="off" maxlength="6"' : ''} ${f.step ? `step="${f.step}"` : ''} class="${f.big ? 'big' : ''}" value="${esc(v == null ? '' : v)}" placeholder="${esc(f.placeholder || '')}" ${sug && sug.length ? `list="${id}_dl"` : ''}>` +
+          (sug && sug.length ? `<datalist id="${id}_dl">${sug.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '');
+      }
+    }
+    return `<div class="field">${lab}${inner}${f.help ? `<div class="tiny" style="margin-top:4px">${esc(f.help)}</div>` : ''}</div>`;
+  }
+  function render() {
+    wrap.innerHTML = `<h3><span class="sp">${esc(cfg.title)}</span><button class="iconbtn" data-close>✕</button></h3>` +
+      cfg.fields.filter(f => !f.show || f.show(vals)).map(fieldHtml).join('') +
+      `<div class="actions">${(cfg.extra || []).map((x, i) => `<button type="button" class="btn ${x.cls || ''} ${i === 0 ? 'left' : ''}" data-extra="${i}">${esc(x.text)}</button>`).join('')}
+        <button type="button" class="btn primary" data-submit>${esc(cfg.submitText || '儲存')}</button></div>`;
+    wrap.querySelector('[data-close]').onclick = s.close;
+    wrap.querySelectorAll('input[data-k],select[data-k],textarea[data-k]').forEach(el => {
+      const k = el.dataset.k;
+      const upd = () => { vals[k] = el.type === 'checkbox' ? el.checked : el.value; };
+      el.addEventListener('input', upd);
+      el.addEventListener('change', () => { upd(); changed(k); });
+    });
+    wrap.querySelectorAll('[data-cat-parent]').forEach(el => el.addEventListener('change', () => {
+      const k = el.dataset.catParent; const subs = D.subsOf(el.value); vals[k] = subs.length ? subs[0].cat_id : el.value; changed(k, true);
+    }));
+    wrap.querySelectorAll('.chip[data-k], .seg button[data-k]').forEach(el => el.addEventListener('click', () => {
+      const k = el.dataset.k, v = el.dataset.v;
+      if (el.dataset.multi) {
+        const cur = Array.isArray(vals[k]) ? vals[k].slice() : String(vals[k] || '').split(',').filter(Boolean);
+        const i = cur.indexOf(v); if (i >= 0) cur.splice(i, 1); else cur.push(v); vals[k] = cur;
+      } else vals[k] = v;
+      changed(k, true);
+    }));
+    (cfg.extra || []).forEach((x, i) => { wrap.querySelector(`[data-extra="${i}"]`).onclick = () => x.fn(vals, s.close); });
+    wrap.querySelector('[data-submit]').onclick = async () => {
+      const miss = cfg.fields.filter(f => f.required && (!f.show || f.show(vals)) && (vals[f.key] === undefined || vals[f.key] === '' || (Array.isArray(vals[f.key]) && !vals[f.key].length)));
+      if (miss.length) return toast('請填寫：' + miss.map(f => f.label).join('、'));
+      const btn = wrap.querySelector('[data-submit]'); btn.disabled = true;
+      try { await cfg.onSubmit(vals); s.close(); } catch (e) { btn.disabled = false; }
+    };
+    const first = wrap.querySelector('input.big'); if (first && !first.value) setTimeout(() => first.focus(), 50);
+  }
+  function changed(k, force) {
+    if (cfg.onChange) cfg.onChange(vals, k);
+    const needs = force || cfg.fields.some(f => f.rerender === k || (f.rerender === true && f.key === k) || f.type === 'catpick' && k === 'type');
+    if (needs) render();
+  }
+  render();
+  return { close: s.close, vals };
+}
+
+/* ---------- 行事曆快取（存在手機，依資料版本判斷是否過期） ---------- */
+const CalCache = {
+  mem: null,
+  load() { if (!this.mem) this.mem = LS.get('cal_cache', {}); return this.mem; },
+  get(key) { return this.load()[key] || null; },
+  put(d) {
+    if (!d || !d.from) return;
+    const m = this.load();
+    m[d.from + '|' + d.to] = { ver: d.version, t: Date.now(), data: d };
+    Object.keys(m).sort((a, b) => m[b].t - m[a].t).slice(8).forEach(k => delete m[k]);
+    LS.set('cal_cache', m);
+  }
+};
+
+/* ---------- App ---------- */
+const App = {
+  boot: null, me: null, view: 'calendar', dirty: {},
+  TITLES: { calendar: '行事曆', points: '加扣分', acc: '記帳', memo: '提醒', report: '報表', settings: '設定' },
+
+  /**
+   * 啟動加速：
+   *  1) 先用手機上次存的資料（設定、行事曆）立即畫面，不必等伺服器
+   *  2) 同時只呼叫一次 init：版本沒變 → 伺服器只回 same；有變 → 一次帶回設定與本月行事曆，再更新畫面
+   */
+  async start() {
+    document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => App.show(b.dataset.view));
+    const token = LS.get('token', '');
+    const cached = token ? LS.get('boot_cache', null) : null;
+    const view = LS.get('view', 'calendar');
+    const rng = view === 'calendar' ? Views.calendar.defaultRange() : {};
+    App.ready = api('init', Object.assign({ ver: cached && cached.ver || '', today: todayStr(), role: LS.get('role', '') }, rng)).then(r => App.applyInit(r));
+    if (cached && cached.boot && LS.get('me', null)) {
+      App.me = LS.get('me', null); App.role = LS.get('role', 'parent');
+      App.boot = cached.boot;
+      App.begin();
+      App.ready.catch(() => toast('⚠ 暫時無法連線，目前顯示上次的資料', 4000));
+    } else {
+      try { await App.ready; } catch (e) { document.querySelector('main').innerHTML = `<div class="card">⚠ 無法載入：${esc(e.message || e)}</div>`; return; }
+      App.begin();
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') App.checkFresh(); });
+  },
+  begin() {
+    if (!App.boot) return;
+    App.started = true;
+    document.body.classList.toggle('kidmode', App.isKid());
+    App.renderMe();
+    App.show(LS.get('view', App.isKid() ? 'points' : 'calendar'));
+  },
+  isKid() { return !!App.role && App.role !== 'parent'; },
+  applyInit(r) {
+    if (r.needLogin) { App.showLogin(r.members, !!r.needFamilyCode); return r; }
+    App.ver = r.version; App.lastCheck = Date.now();
+    if (r.me) {
+      const roleChanged = App.role && App.role !== r.me.role;
+      App.me = r.me.member_id; App.role = r.me.role; LS.set('me', App.me); LS.set('role', App.role);
+      if (roleChanged) { App.restart(); return r; }
+    }
+    if (r.same) return r;
+    App.boot = r.boot;
+    LS.set('boot_cache', { ver: r.version, boot: r.boot });
+    if (r.cal) CalCache.put(r.cal);
+    if (App.started) { App.renderMe(); App.refreshAll(); }
+    return r;
+  },
+  /** 從背景切回來（例如主畫面捷徑）時檢查資料是否有更新（例如 LINE 記帳） */
+  checkFresh() {
+    if (!App.started || Date.now() - (App.lastCheck || 0) < 30000) return;
+    App.lastCheck = Date.now();
+    const rng = App.view === 'calendar' && Views.calendar._inited ? Views.calendar.range() : {};
+    api('init', Object.assign({ ver: App.ver || '', today: todayStr(), role: App.role || '' }, rng)).then(r => App.applyInit(r)).catch(() => {});
+  },
+  refreshAll() {
+    Object.keys(Views).forEach(k => { if (Views[k]._inited) App.dirty[k] = true; });
+    const v = Views[App.view];
+    if (v && v._inited) { App.dirty[App.view] = false; v.refresh(); }
+  },
+  async reloadBoot() { App.boot = await api('bootstrap'); LS.set('boot_cache', { ver: '', boot: App.boot }); App.renderMe(); },
+  /** 報表才需要圖表程式庫，用到時才下載 */
+  loadChart() {
+    if (typeof Chart !== 'undefined') return Promise.resolve();
+    if (!App._chartP) App._chartP = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+      sc.onload = res; sc.onerror = () => { App._chartP = null; rej(new Error('圖表載入失敗')); };
+      document.head.appendChild(sc);
+    });
+    return App._chartP;
+  },
+  renderMe() {
+    document.getElementById('meChip').textContent = App.me && App.boot ? '👤 ' + D.name(App.me) : '登入';
+    // 加扣分頁籤的待處理數字：家長 = 要覆核的；小孩 = 要自己確認的
+    const pp = (App.boot && App.boot.ptsPending) || {};
+    const n = App.isKid() ? ((pp.kids || {})[App.me] || {}).need || 0 : pp.parent || 0;
+    const tab = document.querySelector('#tabs button[data-view="points"]');
+    let b = tab.querySelector('.tabbadge');
+    if (n && !b) { b = document.createElement('span'); b.className = 'tabbadge'; tab.appendChild(b); }
+    if (b) { if (n) b.textContent = n; else b.remove(); }
+  },
+
+  /* ---------- 登入（v2.0） ---------- */
+  pickMe() {
+    const others = D.members().filter(m => m.member_id !== App.me);
+    actionSheet('目前是「' + D.name(App.me) + '」，要換成誰？', others.map(m => ({
+      html: `<span class="dot" style="background:${esc(m.color)}"></span> ${esc(m.name)}${m.role === 'parent' ? '　<span class="tiny">需要密碼</span>' : App.isKid() ? '　<span class="tiny">需要爸媽密碼</span>' : ''}`,
+      fn: () => App.loginAs(m)
+    })).concat([{ text: '🚪 登出這支手機', cls: 'danger', fn: () => App.logout() }]));
+  },
+  async showLogin(members, needFam) {
+    if (!members) { try { const r = await api('init', {}); members = r.members; needFam = !!r.needFamilyCode; } catch (e) { return; } }
+    if (!members) return;
+    App._loginMembers = members;
+    if (needFam !== undefined) App._needFam = !!needFam;
+    let box = document.getElementById('loginBox');
+    if (!box) { box = document.createElement('div'); box.id = 'loginBox'; box.className = 'login'; document.body.appendChild(box); }
+    box.innerHTML = `<div class="login-box"><h2>家庭整合系統</h2><div class="muted">請選擇你是誰</div>
+      ${App._needFam && !LS.get('token', '') ? `<div style="margin-top:16px"><input id="famCode" type="password" autocomplete="off" placeholder="家庭碼（第一次在這支手機登入）"
+        style="width:100%;border:2px solid var(--line);border-radius:12px;padding:12px;font-size:16px;text-align:center;background:#fff"></div>` : ''}
+      <div class="who">${members.map(m => `<button data-m="${esc(m.member_id)}" style="border-color:${esc(m.color || 'var(--line)')}">
+        <span class="dot" style="background:${esc(m.color)}"></span> ${esc(m.name)}<span class="tiny">${m.role === 'parent' ? (m.has_pin ? '🔒 輸入密碼' : '第一次：設定密碼') : '小朋友'}</span></button>`).join('')}</div>
+      <p class="tiny" style="margin-top:18px">家長登入會記住 30 天。小朋友選好後，這支手機就固定是他；要換人需要爸媽密碼。</p></div>`;
+    box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => App.loginAs(members.find(m => m.member_id === b.dataset.m)));
+  },
+  async loginAs(m, extra) {
+    let d;
+    const fam = document.getElementById('famCode');
+    const famCode = (extra && extra.family_code) || (fam ? fam.value.trim() : '');
+    try { d = await api('auth.login', Object.assign({ member_id: m.member_id, family_code: famCode }, extra || {})); } catch (e) { return toast('⚠ ' + e.message); }
+    if (d.needFamilyCode) { toast('請先輸入家庭碼'); if (fam) fam.focus(); else App.showLogin(null, true); return; }
+    if (famCode) extra = Object.assign({}, extra || {}, { family_code: famCode });
+    if (d.needNewPin) return openForm({
+      title: m.name + '：設定密碼', submitText: '設定並登入',
+      fields: [
+        { key: 'new_pin', label: '新密碼（4–6 位數字）', type: 'password', big: true, required: true },
+        { key: 'again', label: '再輸入一次', type: 'password', required: true, help: '之後在這支或其他手機登入「' + m.name + '」都要輸入；忘記可由管理者在 Apps Script 重設' }
+      ],
+      onSubmit: v => {
+        if (!/^\d{4,6}$/.test(v.new_pin)) { toast('請輸入 4–6 位數字'); throw new Error('格式'); }
+        if (v.new_pin !== v.again) { toast('兩次輸入不一樣'); throw new Error('不一致'); }
+        return App.loginAs(m, Object.assign({}, extra, { new_pin: v.new_pin }));
+      }
+    });
+    if (d.needParentPin) return App.askPin('換成「' + m.name + '」需要爸爸或媽媽的密碼', pin => App.loginAs(m, Object.assign({}, extra, { pin })));
+    if (d.needPin) return App.askPin(m.name + '：請輸入密碼', pin => App.loginAs(m, Object.assign({}, extra, { pin })));
+    if (!d.token) return;
+    LS.set('token', d.token); LS.set('me', d.member.member_id); LS.set('role', d.member.role);
+    LS.set('boot_cache', null); LS.set('cal_cache', {}); CalCache.mem = null;
+    LS.set('view', d.member.role === 'parent' ? 'calendar' : 'points');
+    toast('歡迎，' + d.member.name);
+    App.restart();
+  },
+  askPin(title, fn) {
+    openForm({ title, submitText: '確定', fields: [{ key: 'pin', label: '密碼', type: 'password', big: true, required: true }], onSubmit: v => fn(v.pin) });
+  },
+  async logout(pin) {
+    if (!pin && !await confirmBox('登出這支手機？之後要重新選擇身分。', '登出')) return;
+    try {
+      const r = await api('auth.logout', { pin: pin || '' });
+      if (r && r.needParentPin) return App.askPin('小朋友的手機要登出，需要爸爸或媽媽的密碼', p => App.logout(p));
+    } catch (e) { if (pin) return toast('⚠ ' + e.message); }
+    ['token', 'me', 'role'].forEach(k => LS.set(k, ''));
+    LS.set('boot_cache', null); LS.set('cal_cache', {}); CalCache.mem = null;
+    App.restart();
+  },
+  /** 換身分後重新載入（不重新整理整個網頁） */
+  restart() {
+    const box = document.getElementById('loginBox'); if (box) box.remove();
+    document.querySelectorAll('.mask').forEach(x => x.remove());
+    Object.keys(Views).forEach(k => { Views[k]._inited = false; });
+    document.querySelectorAll('section.view').forEach(sec => { sec.innerHTML = ''; });
+    App.started = false; App.boot = null; App.ver = null; App.dirty = {};
+    App.me = LS.get('me', null) || null; App.role = LS.get('role', '') || '';
+    App.start();
+  },
+
+  show(name) {
+    if (!Views[name]) name = 'calendar';
+    if (App.isKid() && ['calendar', 'points'].indexOf(name) < 0) name = 'points';
+    App.view = name; LS.set('view', name);
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+    document.getElementById('viewTitle').textContent = App.TITLES[name];
+    document.getElementById('fab').style.display = name === 'settings' || name === 'report' ? 'none' : '';
+    const v = Views[name];
+    if (!v._inited) { v._inited = true; v.init(document.getElementById('view-' + name)); App.dirty[name] = false; }
+    else if (App.dirty[name]) { App.dirty[name] = false; v.refresh(); }
+  },
+  /** 任何寫入後：目前頁立即更新，其他頁標記待更新 */
+  changed(action) {
+    App.ver = null; // 資料已變，下次讀行事曆一律向伺服器確認
+    Object.keys(Views).forEach(k => { if (Views[k]._inited) App.dirty[k] = true; });
+    if (/^(core\.|inv\.confirm|inv\.reopen|inv\.save|pts\.)/.test(action)) App.reloadBoot();
+    const v = Views[App.view];
+    if (v && v._inited) { App.dirty[App.view] = false; v.refresh(); }
+  },
+  quickAdd(date) {
+    date = date || (App.view === 'calendar' && Views.calendar.selected) || todayStr();
+    if (App.isKid()) return Views.points.openRequest(null, date > todayStr() ? todayStr() : date);
+    if (App.view === 'acc') return Views.acc.openForm({ date });
+    if (App.view === 'points') return Views.points.openCustom();
+    if (App.view === 'memo') return Views.memo.quickAdd(date);
+    actionSheet('新增（' + mmdd(date) + '）', [
+      { text: '💰 記一筆帳', fn: () => Views.acc.openForm({ date }) },
+      { text: '⭐ 加扣分', fn: () => Views.points.openCustom({ date }) },
+      { text: '🔔 提醒／備忘', fn: () => Views.memo.openItemForm({ due_date: date }) }
+    ]);
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 整合行事曆
+ * 篩選：大類（事件 / 記帳〔公基金、爸爸、媽媽、投資〕 / 小朋友）→ 小類可複選；記錄「關閉的小類」，新成員預設顯示
+ * ============================================================ */
+Views.calendar = {
+  month: null, mode: 'month', level: 'sum', selected: null, data: null, off: new Set(),
+
+  init(el) {
+    this.el = el;
+    this.month = todayStr().slice(0, 7);
+    this.selected = todayStr();
+    this.mode = LS.get('cal_mode', window.innerWidth < 600 ? 'month' : 'month');
+    this.level = LS.get('cal_level', 'sum');
+    this.off = new Set(LS.get('cal_off', []));
+    el.innerHTML = `
+      <div class="card">
+        <div class="filters" id="calFilters"></div>
+        <div class="row wrap" style="margin-top:10px">
+          <select id="calViewSel" class="btn sm" style="max-width:170px"></select>
+          <button class="btn sm" id="calViewSave">儲存組合</button>
+          <span class="grow"></span>
+          <div class="seg" id="calLevel"><button data-v="sum">彙總</button><button data-v="detail">明細</button></div>
+        </div>
+      </div>
+      <div class="card calcard">
+        <div class="calhead">
+          <button class="iconbtn" id="calPrev">‹</button>
+          <div class="title" id="calTitle"></div>
+          <button class="iconbtn" id="calNext">›</button>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="seg" id="calMode"><button data-v="month">月</button><button data-v="week">週</button><button data-v="list">清單</button></div>
+          <button class="btn sm" id="calToday">今天</button>
+        </div>
+        <div id="calBody"></div>
+        <div class="subtotal muted" id="calSubtotal" style="margin-top:10px"></div>
+      </div>
+      <div class="card" id="calDay"></div>`;
+    el.querySelector('#calPrev').onclick = () => this.shift(-1);
+    el.querySelector('#calNext').onclick = () => this.shift(1);
+    el.querySelector('#calToday').onclick = () => { this.month = todayStr().slice(0, 7); this.selected = todayStr(); this.load(); };
+    el.querySelectorAll('#calMode button').forEach(b => b.onclick = () => { this.mode = b.dataset.v; LS.set('cal_mode', this.mode); this.load(); });
+    el.querySelectorAll('#calLevel button').forEach(b => b.onclick = () => { this.level = b.dataset.v; LS.set('cal_level', this.level); this.draw(); });
+    if (App.isKid()) { el.querySelector('#calViewSel').style.display = 'none'; el.querySelector('#calViewSave').style.display = 'none'; }
+    el.querySelector('#calViewSave').onclick = () => this.saveView();
+    el.querySelector('#calViewSel').onchange = e => this.applyView(e.target.value);
+    this.load();
+  },
+  refresh() { this.load(); },
+
+  groups() {
+    if (App.isKid()) return [{ key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name, color: k.color })) }];
+    return [
+      { key: 'event', name: '事件', subs: [{ id: 'memo_reminder', name: '提醒', color: '#d08a00' }] },
+      { key: 'acc', name: '記帳', subs: D.payers().concat(D.holdings(true).length ? [{ id: 'inv', name: '投資', color: D.INV_COLOR }] : []) },
+      { key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name, color: k.color })) },
+    ].filter(g => g.subs.length);
+  },
+
+  shift(n) {
+    if (this.mode === 'week') { this.selected = addDays(this.selected, 7 * n); this.month = this.selected.slice(0, 7); }
+    else { this.month = addMonths(this.month + '-01', n).slice(0, 7); this.selected = this.month === todayStr().slice(0, 7) ? todayStr() : this.month + '-01'; }
+    this.load();
+  },
+
+  range() {
+    if (this.mode === 'week') {
+      const s = addDays(this.selected, -parseYmd(this.selected).getDay());
+      return { from: s, to: addDays(s, 6) };
+    }
+    const first = this.month + '-01';
+    const from = addDays(first, -parseYmd(first).getDay());
+    const last = addDays(addMonths(first, 1), -1);
+    const to = addDays(last, 6 - parseYmd(last).getDay());
+    return { from, to };
+  },
+
+  /** 開啟網頁時預設顯示的範圍（給 App.start 一起向伺服器要資料） */
+  defaultRange() {
+    const save = { month: this.month, mode: this.mode, selected: this.selected };
+    this.month = todayStr().slice(0, 7); this.selected = todayStr(); this.mode = LS.get('cal_mode', 'month');
+    const r = this.range();
+    Object.assign(this, save);
+    return r;
+  },
+
+  async load() {
+    const r = this.range(), key = r.from + '|' + r.to;
+    const isCurrent = () => { const c = this.range(); return c.from === r.from && c.to === r.to; };
+    this.drawFilters();
+    // 先畫手機上的快取，再確認是否最新
+    const hit = CalCache.get(key);
+    if (hit) { this.data = hit.data; this.draw(); }
+    try { await App.ready; } catch (e) { /* 離線：維持快取畫面 */ }
+    const now = CalCache.get(key);
+    if (now && App.ver && now.ver === App.ver) {
+      if ((!hit || now.data !== hit.data) && isCurrent()) { this.data = now.data; this.draw(); }
+      return;
+    }
+    let d;
+    try { d = await api('calendar.get', r); } catch (e) { if (!hit) toast('⚠ ' + e.message); return; }
+    CalCache.put(d);
+    App.ver = d.version;
+    if (isCurrent()) { this.data = d; this.draw(); }
+  },
+
+  /* ---------- 篩選 ---------- */
+  drawFilters() {
+    const box = this.el.querySelector('#calFilters');
+    box.innerHTML = this.groups().map(g => {
+      const keys = g.subs.map(s => g.key + ':' + s.id);
+      const on = keys.filter(k => !this.off.has(k)).length;
+      const st = on === 0 ? '' : on === keys.length ? 'all' : 'some';
+      return `<div class="fgroup"><span class="gbox" data-g="${g.key}"><span class="tri ${st}"></span>${esc(g.name)}</span>
+        ${g.subs.map(s => `<span class="chip ${this.off.has(g.key + ':' + s.id) ? '' : 'on'}" data-k="${g.key}:${esc(s.id)}"><i class="dot" style="background:${esc(s.color)}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+    }).join('');
+    box.querySelectorAll('.gbox').forEach(b => b.onclick = () => {
+      const g = this.groups().find(x => x.key === b.dataset.g);
+      const keys = g.subs.map(s => g.key + ':' + s.id);
+      const allOn = keys.every(k => !this.off.has(k));
+      keys.forEach(k => allOn ? this.off.add(k) : this.off.delete(k));
+      this.saveOff(); this.drawFilters(); this.draw();
+    });
+    box.querySelectorAll('.chip').forEach(c => c.onclick = () => {
+      const k = c.dataset.k; this.off.has(k) ? this.off.delete(k) : this.off.add(k);
+      this.saveOff(); this.drawFilters(); this.draw();
+    });
+    const sel = this.el.querySelector('#calViewSel');
+    sel.innerHTML = `<option value="">常用組合…</option>` + (App.boot.views || []).map(v => `<option value="${esc(v.view_id)}">${esc(v.name)}</option>`).join('') +
+      ((App.boot.views || []).length ? `<option value="__del">刪除組合…</option>` : '');
+    this.el.querySelectorAll('#calLevel button').forEach(b => b.classList.toggle('on', b.dataset.v === this.level));
+    this.el.querySelectorAll('#calMode button').forEach(b => b.classList.toggle('on', b.dataset.v === this.mode));
+  },
+  saveOff() { LS.set('cal_off', Array.from(this.off)); },
+  allKeys() { return this.groups().flatMap(g => g.subs.map(s => g.key + ':' + s.id)); },
+  applyView(id) {
+    if (id === '__del') {
+      this.el.querySelector('#calViewSel').value = '';
+      return actionSheet('刪除哪個組合？', (App.boot.views || []).map(v => ({ text: v.name, cls: 'danger', fn: () => run('view.delete', { view_id: v.view_id }, '已刪除') })));
+    }
+    const v = (App.boot.views || []).find(x => x.view_id === id);
+    if (!v) return;
+    let on = []; try { on = JSON.parse(v.subs || '[]'); } catch (e) { /* 舊資料格式錯誤時視為全部 */ }
+    this.off = new Set(on.length ? this.allKeys().filter(k => !on.includes(k)) : []);
+    if (v.default_mode) this.mode = v.default_mode;
+    if (v.level) this.level = v.level;
+    this.saveOff(); LS.set('cal_mode', this.mode); LS.set('cal_level', this.level);
+    this.load();
+  },
+  saveView() {
+    openForm({
+      title: '儲存目前的篩選組合', submitText: '儲存',
+      fields: [{ key: 'name', label: '名稱', type: 'text', placeholder: '例：小孩本週表現', required: true }],
+      onSubmit: async v => {
+        await run('view.save', { name: v.name, subs: this.allKeys().filter(k => !this.off.has(k)), default_mode: this.mode, level: this.level }, '已儲存');
+        await App.reloadBoot(); this.drawFilters();
+      }
+    });
+  },
+
+  /* ---------- 事件 ---------- */
+  visible(levelOverride) {
+    const lv = levelOverride || this.level;
+    return (this.data ? this.data.events : []).filter(e => !this.off.has(e.group + ':' + e.sub) && (e.level === 'all' || e.level === lv));
+  },
+  color(e) {
+    if (e.group === 'event') return e.sub === 'memo_note' ? (e.status === 'done' ? '#2e9b6a' : '#6c7a89') : ({ overdue: '#c4443a', done: '#2e9b6a' }[e.status] || '#d08a00');
+    if (e.sub === 'inv') return D.INV_COLOR;
+    return D.color(e.sub);
+  },
+  byDate(evts) { const m = {}; evts.forEach(e => (m[e.date] = m[e.date] || []).push(e)); return m; },
+
+  draw() {
+    if (!this.data) return;
+    this.drawFilters();
+    const title = this.el.querySelector('#calTitle');
+    const r = this.range();
+    title.textContent = this.mode === 'week' ? mmdd(r.from) + ' – ' + mmdd(r.to) : monthLabel(this.month);
+    const evts = this.visible();
+    const map = this.byDate(evts);
+    const body = this.el.querySelector('#calBody');
+    if (this.mode === 'list') body.innerHTML = this.listHtml(map, this.month + '-01', addDays(addMonths(this.month + '-01', 1), -1));
+    else if (this.mode === 'week') body.innerHTML = this.listHtml(map, r.from, r.to, true);
+    else body.innerHTML = this.monthHtml(map, r);
+    body.querySelectorAll('.cell').forEach(c => c.onclick = () => { this.selected = c.dataset.d; this.draw(); });
+    body.querySelectorAll('.evt').forEach(x => x.onclick = () => this.openEvent(x.dataset.id));
+    this.drawSubtotal(r);
+    this.drawDay();
+  },
+
+  /** 格子內的精簡文字（手機）：省掉時間、「（至 …）」、$；彙總改成「爸 1,280」「爸 +3,000」，姓名只留第一個字 */
+  short(e) {
+    if (window.innerWidth > 600) return e.title;
+    if (e.inv_kind === 'pay') return String(e.title).split(' ')[0] + ' ' + (String(e.title).match(/≈\$?([\d,]+)/) || ['', ''])[1];
+    if (e.inv_kind === 'ex') return String(e.title).split(' ')[0] + ' 除息';
+    let t = String(e.title).replace(/^\d{1,2}:\d{2} /, '').replace(/（至 [^）]+）$/, '').replace(/（預估發放）|（待入帳）/, '');
+    const hg = /^⏳ /.test(t) ? '⏳' : '';
+    if (hg) t = t.replace(/^⏳ /, '').replace(/（[^）]+）$/, '');
+    const m = t.match(/^(\S+) (支出|收入|轉出|轉入|股利) [≈]?\$?(.+)$/);
+    if (m) return m[1].charAt(0) + ' ' + ({ 支出: '', 收入: '+', 股利: '+', 轉出: '→', 轉入: '←' }[m[2]]) + m[3];
+    const names = D.members().map(x => x.name).concat(['公基金', '投資']);
+    const k = t.match(/^(\S+) ([+\-−].*)$/);
+    if (k && names.indexOf(k[1]) >= 0) t = k[1].charAt(0) + k[2];
+    return hg + t.replace(/\$/g, '');
+  },
+
+  monthHtml(map, r) {
+    const today = todayStr();
+    const max = window.innerWidth > 600 ? 3 : 4;
+    let html = '<div class="calgrid-wrap"><div class="grid7">' + '日一二三四五六'.split('').map(d => `<div class="dow">${d}</div>`).join('');
+    for (let d = r.from; d <= r.to; d = addDays(d, 1)) {
+      const list = map[d] || [];
+      const cls = ['cell', d.slice(0, 7) !== this.month ? 'other' : '', d === today ? 'today' : '', d === this.selected ? 'sel' : ''].join(' ');
+      html += `<div class="${cls}" data-d="${d}"><span class="d">${Number(d.slice(8))}</span>` +
+        list.slice(0, max).map(e => `<span class="pill" style="--c:${this.color(e)}">${esc(this.short(e))}</span>`).join('') +
+        (list.length > max ? `<span class="more">+${list.length - max}</span>` : '') + '</div>';
+    }
+    return html + '</div></div>';
+  },
+
+  listHtml(map, from, to, showEmpty) {
+    let html = '<div class="daylist">';
+    let any = false;
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const list = map[d] || [];
+      if (!list.length && !showEmpty) continue;
+      any = true;
+      html += `<div class="datehead">${mmdd(d)}（${weekday(d)}）${d === todayStr() ? ' · 今天' : ''}</div>` +
+        (list.length ? list.map(e => this.evtHtml(e)).join('') : '<div class="tiny" style="padding:6px 2px">—</div>');
+    }
+    return html + (any ? '' : '<div class="empty">這段期間沒有符合篩選的事件</div>') + '</div>';
+  },
+
+  evtHtml(e) {
+    const amt = e.amount === undefined || e.amount === '' || e.group === 'event' ? '' :
+      `<span class="num ${e.amount < 0 ? 'neg' : 'pos'} small">${e.group === 'acc' ? money(e.amount) : (e.amount > 0 ? '+' : '') + e.amount}</span>`;
+    return `<div class="evt" data-id="${esc(e.id)}"><span class="bar-c" style="--c:${this.color(e)}"></span><span class="grow">${esc(e.title)}</span>${amt}</div>`;
+  },
+
+  drawSubtotal(r) {
+    const det = this.visible('detail').filter(e => r.from <= e.date && e.date <= r.to && (this.mode === 'week' || e.date.slice(0, 7) === this.month));
+    let exp = 0, div = 0; const kids = {}; let open = 0;
+    det.forEach(e => {
+      if (e.group === 'acc' && e.acc_type === 'expense') exp += -e.amount;
+      if (e.group === 'kids' && e.status !== 'pending') kids[e.sub] = (kids[e.sub] || 0) + (Number(e.amount) || 0); // 待確認的不算
+      if (e.sub === 'memo_reminder' && e.status !== 'done') open++;
+      if (e.group === 'acc' && e.sub === 'inv' && e.acc_type === 'income') div += Number(e.amount) || 0;
+    });
+    const parts = [];
+    if (!App.isKid() && D.payers().some(p => !this.off.has('acc:' + p.id))) parts.push(`<span style="white-space:nowrap">支出 <b class="num">${money(exp)}</b></span>`);
+    Object.keys(kids).forEach(k => parts.push(`<span style="white-space:nowrap">${esc(D.name(k))} <b class="num ${kids[k] < 0 ? 'neg' : 'pos'}">${kids[k] > 0 ? '+' : ''}${kids[k]}</b> 點</span>`));
+    if (div) parts.push(`<span style="white-space:nowrap">股利 <b class="num pos">${money(div)}</b></span>`);
+    if (!App.isKid() && !this.off.has('event:memo_reminder')) parts.push(`<span style="white-space:nowrap">待辦提醒 <b>${open}</b></span>`);
+    this.el.querySelector('#calSubtotal').innerHTML = `<span style="white-space:nowrap">${this.mode === 'week' ? '本週' : '本月'}</span>` + parts.join('');
+  },
+
+  drawDay() {
+    const box = this.el.querySelector('#calDay');
+    const d = this.selected;
+    const list = this.visible().filter(e => e.date === d);
+    box.innerHTML = `<h2><span>${mmdd(d)}（${weekday(d)}）</span><span class="sp"></span><button class="btn sm primary" id="dayAdd">＋ 新增</button></h2>
+      <div class="daylist">${list.length ? list.map(e => this.evtHtml(e)).join('') : '<div class="empty">沒有事件</div>'}</div>`;
+    box.querySelector('#dayAdd').onclick = () => App.quickAdd(d);
+    box.querySelectorAll('.evt').forEach(x => x.onclick = () => this.openEvent(x.dataset.id));
+  },
+
+  openEvent(id) {
+    const e = this.data.events.find(x => x.id === id);
+    if (!e) return;
+    const ref = e.ref || {};
+    switch (ref.type) {
+      case 'acc': return Views.acc.editById(ref.id);
+      case 'pts': return Views.points.recordActions(ref);
+      case 'redeem': return App.isKid() ? toast(e.title) : Views.points.redeemActions(ref);
+      case 'reminder': return Views.memo.reminderActions(ref.item_id);
+      case 'inv': return Views.acc.invEvent(ref.id);
+      case 'acc-day': return this.detailSheet(e, x => x.group === 'acc' && x.sub === ref.payer_id && x.date === ref.date && x.acc_type === ref.acc_type);
+      case 'pts-day': return this.detailSheet(e, x => x.group === 'kids' && x.sub === ref.member_id && x.date === ref.date);
+    }
+  },
+  detailSheet(e, pred) {
+    const list = this.data.events.filter(x => x.level === 'detail' && pred(x));
+    const s = openSheet(`<h3><span class="sp">${esc(e.title)}</span><button class="iconbtn" data-close>✕</button></h3><div class="daylist">${list.map(x => this.evtHtml(x)).join('')}</div>`);
+    s.el.querySelector('[data-close]').onclick = s.close;
+    s.el.querySelectorAll('.evt').forEach(x => x.onclick = () => { s.close(); this.openEvent(x.dataset.id); });
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 行為加扣分
+ * ============================================================ */
+Views.points = {
+  sel: [],
+  init(el) {
+    this.el = el;
+    if (App.isKid()) return this.initKid(el);
+    this.sel = []; // 預設都不選，避免誤記到另一個小孩
+    el.innerHTML = `
+      <div class="kids" id="ptsKids"></div>
+      <div class="card pend" id="ptsPend" style="display:none"></div>
+      <div class="card"><h2><span>點規則按鈕直接記錄</span><span class="sp"></span><button class="btn sm" id="ptsCustom">自訂點數</button></h2>
+        <div class="row wrap" style="margin-bottom:6px">
+          <label class="small muted" for="ptsDate">日期</label>
+          <input type="date" id="ptsDate" style="border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:#fff">
+          <button class="btn sm" id="ptsToday">今天</button>
+          <span class="badge warn" id="ptsDateWarn" style="display:none">不是今天</span>
+        </div>
+        <div class="tiny" id="ptsSelHint"></div>
+        <div class="tiny">記錄後會先「待小孩確認」，小朋友在自己的手機按確認才生效。</div></div>
+      <div class="card"><h2><span class="pos">＋ 加分</span></h2><div class="rules" id="ptsRulesPlus"></div></div>
+      <div class="card"><h2><span class="neg">－ 扣分</span></h2><div class="rules" id="ptsRulesMinus"></div></div>
+      <div class="card" id="ptsSettle"></div>
+      <div class="card"><h2>最近 30 天</h2><ul class="list" id="ptsRecent"></ul></div>`;
+    el.querySelector('#ptsCustom').onclick = () => this.openCustom();
+    const dateEl = el.querySelector('#ptsDate');
+    dateEl.value = todayStr();
+    dateEl.max = todayStr();
+    const syncWarn = () => { el.querySelector('#ptsDateWarn').style.display = dateEl.value && dateEl.value !== todayStr() ? '' : 'none'; };
+    dateEl.addEventListener('change', syncWarn);
+    el.querySelector('#ptsToday').onclick = () => { dateEl.value = todayStr(); syncWarn(); };
+    this.refresh();
+  },
+
+  refresh() { return App.isKid() ? this.refreshKid() : this.refreshParent(); },
+
+  /** 狀態標籤 */
+  stBadge(st) {
+    return { wait_parent: '<span class="badge warn">待爸媽覆核</span>', wait_child: '<span class="badge warn">待確認</span>',
+      disputed: '<span class="badge bad">有異議</span>', rejected: '<span class="badge">已退回</span>' }[st] || '';
+  },
+  kidCards(sum, selectable) {
+    return sum.map(k => `
+      <div class="kid ${selectable && this.sel.includes(k.member_id) ? 'on' : ''}" style="--c:${esc(k.color || '#888')};${selectable ? '' : 'cursor:default'}" data-id="${k.member_id}">
+        ${selectable ? `<span class="check">${this.sel.includes(k.member_id) ? '✔' : ''}</span>` : ''}
+        <div class="nm"><i class="dot" style="background:${esc(k.color)}"></i>${esc(k.name)}${!selectable && k.member_id === App.me ? '<span class="tiny">（我）</span>' : ''}</div>
+        <div class="bal num">${k.balance}<span class="small muted"> 點</span></div>
+        <div class="wk">本週 <span class="pos">+${k.plus}</span>${k.minus ? ` / <span class="neg">−${Math.abs(k.minus)}</span>` : ''}</div>
+        ${k.pend_n ? `<div class="wk">⏳ 待確認 ${k.pend_plus ? '<span class="pos">+' + k.pend_plus + '</span>' : ''}${k.pend_plus && k.pend_minus ? ' / ' : ''}${k.pend_minus ? '<span class="neg">−' + Math.abs(k.pend_minus) + '</span>' : ''}</div>` : ''}
+      </div>`).join('') || '<div class="card empty">請先在設定頁新增角色為「小孩」的成員</div>';
+  },
+  recentHtml(recent) {
+    return recent.map(r => `
+      <li class="tap" data-kind="${r.kind}" data-id="${r.id}" style="${r.status === 'rejected' ? 'opacity:.55' : ''}">
+        <i class="dot" style="background:${esc(D.color(r.member_id))}"></i>
+        <div class="grow"><div>${esc(D.name(r.member_id))}　${esc(r.note || '')} ${this.stBadge(r.status)}</div>
+          <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）${r.recorder_id ? '· ' + esc(D.name(r.recorder_id)) : ''}${r.orig_points ? ' · 原 ' + (r.orig_points > 0 ? '+' : '') + r.orig_points : ''}${r.review_note ? ' · ' + esc(r.review_note) : ''}${r.kind === 'redeem' && r.reward_type === 'allowance' ? ' · 零用錢 ' + money(r.amount) : ''}${r.kind === 'redeem' && r.reward_type === 'monthly' ? ' · 月結' : ''}</div></div>
+        <b class="num ${r.points < 0 ? 'neg' : 'pos'}" style="${r.status === 'rejected' ? 'text-decoration:line-through' : ''}">${r.points > 0 ? '+' : ''}${r.points}</b></li>`).join('') || '<li class="empty">沒有紀錄</li>';
+  },
+  ptsText(r) { return (r.points > 0 ? '+' : '') + r.points + ' ' + (r.note || ''); },
+
+  async refreshParent() {
+    const [sum, recent, pv, pend] = await Promise.all([api('pts.summary', {}), api('pts.list', { limit: 60 }), api('pts.monthPreview', { month: this.settleMonth || '' }), api('pts.pending', {})])
+      .catch(e => { toast('⚠ ' + e.message); return [[], [], null, null]; });
+    this.sum = sum; this.recent = recent;
+    if (pv) this.drawSettle(pv);
+    if (pend) this.drawPendParent(pend);
+    this.sel = this.sel.filter(id => D.kids().some(k => k.member_id === id));
+    this.el.querySelector('#ptsKids').innerHTML = this.kidCards(sum, true);
+    this.el.querySelectorAll('.kid').forEach(c => c.onclick = () => {
+      const id = c.dataset.id; const i = this.sel.indexOf(id);
+      if (i >= 0) this.sel.splice(i, 1); else this.sel.push(id);
+      this.refresh();
+    });
+    this.el.querySelector('#ptsSelHint').textContent = this.sel.length ? '記錄對象：' + this.sel.map(D.name).join('、') : '請先點上方卡片選擇小孩（可複選）';
+
+    const rules = D.rules();
+    const btn = r => `<button class="rule ${r.points >= 0 ? 'plus' : 'minus'}" data-rule="${r.rule_id}"><b class="num">${r.points > 0 ? '+' : ''}${r.points}</b>${esc(r.name)}</button>`;
+    this.el.querySelector('#ptsRulesPlus').innerHTML = rules.filter(r => r.points >= 0).map(btn).join('') || '<div class="empty">還沒有加分規則，請到設定頁新增</div>';
+    this.el.querySelector('#ptsRulesMinus').innerHTML = rules.filter(r => r.points < 0).map(btn).join('') || '<div class="empty">還沒有扣分規則，請到設定頁新增</div>';
+    this.el.querySelectorAll('[data-rule]').forEach(b => b.onclick = () => this.applyRule(b.dataset.rule));
+
+    this.el.querySelector('#ptsRecent').innerHTML = this.recentHtml(recent);
+    this.el.querySelectorAll('#ptsRecent li[data-id]').forEach(li => li.onclick = () => {
+      const r = recent.find(x => x.id === li.dataset.id);
+      if (r.kind === 'redeem') this.redeemActions({ id: r.id, member_id: r.member_id });
+      else this.recordActions({ id: r.id, member_id: r.member_id, points: r.points, note: r.note, date: r.date, status: r.status });
+    });
+  },
+
+  /** 家長：要我處理的（小孩申請、小孩有異議）＋ 等小孩確認的 */
+  drawPendParent(pend) {
+    const box = this.el.querySelector('#ptsPend');
+    this.pend = pend;
+    if (!pend.needMe.length && !pend.waiting.length) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const item = r => r.status === 'wait_parent' ? `
+      <div class="pend-item"><div><i class="dot" style="background:${esc(D.color(r.member_id))}"></i> <b>${esc(r.name)}</b> 申請 <b class="num pos">+${r.points}</b> ${esc(r.note)}</div>
+        <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）</div>
+        <div class="acts"><button class="btn primary" data-rv="approve" data-id="${r.rec_id}">✅ 核准</button><button class="btn" data-rv="approve-edit" data-id="${r.rec_id}">改分核准</button><button class="btn" data-rv="reject" data-id="${r.rec_id}">退回</button></div></div>` : `
+      <div class="pend-item"><div><i class="dot" style="background:${esc(D.color(r.member_id))}"></i> <b>${esc(r.name)}</b> 對 <b class="num ${r.points < 0 ? 'neg' : 'pos'}">${this.ptsText(r)}</b> 有異議</div>
+        <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）· ${esc(r.by)} 記的</div>
+        <div class="quote">🙋 ${esc(r.dispute_note)}</div>
+        <div class="acts"><button class="btn" data-rv="keep" data-id="${r.rec_id}">維持</button><button class="btn" data-rv="change" data-id="${r.rec_id}">改分</button><button class="btn" data-rv="revoke" data-id="${r.rec_id}">撤銷</button></div></div>`;
+    box.innerHTML = (pend.needMe.length ? `<h2><span>🔔 待你處理（${pend.needMe.length}）</span></h2>${pend.needMe.map(item).join('')}` : '') +
+      (pend.waiting.length ? `<details ${pend.needMe.length ? '' : 'open'} style="margin-top:${pend.needMe.length ? '10px' : '0'}"><summary class="small">⏳ 等小朋友確認（${pend.waiting.length}）</summary>
+        <ul class="list">${pend.waiting.map(r => `<li class="tap" data-w="${r.rec_id}"><i class="dot" style="background:${esc(D.color(r.member_id))}"></i><span class="grow">${esc(r.name)} ${esc(this.ptsText(r))}<div class="tiny">${mmdd(r.date)} · ${esc(r.by)} 記的</div></span></li>`).join('')}</ul></details>` : '') +
+      '<div class="tiny" style="margin-top:6px">全部確認完才能月結；每週日早上會用 LINE 提醒還沒處理的。</div>';
+    box.querySelectorAll('[data-rv]').forEach(b => b.onclick = () => this.review(pend.needMe.find(r => r.rec_id === b.dataset.id), b.dataset.rv));
+    box.querySelectorAll('[data-w]').forEach(li => li.onclick = () => { const r = pend.waiting.find(x => x.rec_id === li.dataset.w); this.editRecord({ id: r.rec_id, member_id: r.member_id, points: r.points, note: r.note, date: r.date }); });
+  },
+  review(r, act) {
+    const go = (a, extra) => run('pts.review', Object.assign({ rec_id: r.rec_id, act: a }, extra || {}), { approve: '已核准', reject: '已退回', keep: '已維持', change: '已改分', revoke: '已撤銷' }[a]);
+    if (act === 'approve' || act === 'keep') return go(act);
+    if (act === 'approve-edit' || act === 'change') return openForm({
+      title: (act === 'change' ? '改分：' : '改分核准：') + r.name + ' ' + (r.note || ''), submitText: '確定', values: { points: r.points, note: '' },
+      fields: [{ key: 'points', label: '點數（扣分請輸入負數）', type: 'number', big: true, required: true }, { key: 'note', label: '跟小朋友說明（選填）', type: 'text' }],
+      onSubmit: v => go(act === 'change' ? 'change' : 'approve', v)
+    });
+    return openForm({
+      title: (act === 'reject' ? '退回申請：' : '撤銷：') + r.name + ' ' + this.ptsText(r), submitText: act === 'reject' ? '退回' : '撤銷', values: { note: '' },
+      fields: [{ key: 'note', label: '原因（小朋友看得到）', type: 'text', placeholder: act === 'reject' ? '例：還沒做完' : '例：查清楚是弟弟先動手' }],
+      onSubmit: v => go(act, v)
+    });
+  },
+  /** 行事曆或清單點一筆加扣分 */
+  async recordActions(ref) {
+    const st = ref.status || 'ok';
+    if (App.isKid()) {
+      if (st === 'wait_child' && ref.member_id === App.me) return this.confirmSheet(Object.assign({ rec_id: ref.id }, ref));
+      if (st === 'wait_parent' && ref.member_id === App.me) return actionSheet('申請中：' + this.ptsText(ref), [{ text: '↩ 撤回申請', cls: 'danger', fn: () => run('pts.withdraw', { rec_id: ref.id }, '已撤回') }]);
+      return toast(D.name(ref.member_id) + ' ' + this.ptsText(ref));
+    }
+    if (st === 'wait_parent' || st === 'disputed') {
+      const p = this.pend || await api('pts.pending', {});
+      const r = p.needMe.find(x => x.rec_id === ref.id);
+      if (r) return actionSheet(r.name + ' ' + this.ptsText(r) + (r.dispute_note ? '\n異議：' + r.dispute_note : ''), (st === 'wait_parent'
+        ? [['✅ 核准', 'approve'], ['改分核准', 'approve-edit'], ['退回', 'reject']] : [['維持', 'keep'], ['改分', 'change'], ['撤銷', 'revoke']])
+        .map(x => ({ text: x[0], fn: () => this.review(r, x[1]) })));
+    }
+    if (st === 'rejected') return toast('這筆已退回／撤銷');
+    return this.editRecord(ref);
+  },
+
+  /* ---------- 小朋友模式 ---------- */
+  initKid(el) {
+    el.innerHTML = `
+      <div class="kids" id="ptsKids"></div>
+      <div class="card pend" id="ptsNeed" style="display:none"></div>
+      <div class="card"><h2><span class="pos">🙋 我要申請加分</span><span class="sp"></span><button class="btn sm" id="ptsReqCustom">其他</button></h2>
+        <div class="tiny" style="margin-bottom:8px">點項目送出申請，爸爸媽媽核准後才會加上去。</div>
+        <div class="rules" id="ptsReqRules"></div></div>
+      <div class="card" id="ptsWait" style="display:none"></div>
+      <div class="card"><h2>最近 30 天（全部）</h2><ul class="list" id="ptsRecent"></ul></div>`;
+    el.querySelector('#ptsReqCustom').onclick = () => this.openRequest();
+    this.refreshKid();
+  },
+  async refreshKid() {
+    const [sum, recent, pend] = await Promise.all([api('pts.summary', {}), api('pts.list', { limit: 60 }), api('pts.pending', {})])
+      .catch(e => { toast('⚠ ' + e.message); return [[], [], { needMe: [], waiting: [] }]; });
+    const me = App.me;
+    this.el.querySelector('#ptsKids').innerHTML = this.kidCards(sum.slice().sort((a, b) => (b.member_id === me) - (a.member_id === me)), false);
+    const need = this.el.querySelector('#ptsNeed');
+    need.style.display = pend.needMe.length ? '' : 'none';
+    need.innerHTML = `<h2><span>🔔 要我確認（${pend.needMe.length}）</span></h2>` + pend.needMe.map(r => `
+      <div class="pend-item"><div><b class="num ${r.points < 0 ? 'neg' : 'pos'}" style="font-size:18px">${r.points > 0 ? '+' : ''}${r.points}</b> ${esc(r.note || '')}</div>
+        <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）· ${esc(r.by)} 記的</div>
+        <div class="acts"><button class="btn primary" data-ok="${r.rec_id}">✅ 確認</button><button class="btn" data-no="${r.rec_id}">🙋 有異議</button></div></div>`).join('');
+    need.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => run('pts.confirm', { rec_id: b.dataset.ok, act: 'ok' }, '已確認'));
+    need.querySelectorAll('[data-no]').forEach(b => b.onclick = () => this.disputeForm(pend.needMe.find(r => r.rec_id === b.dataset.no)));
+    const wait = this.el.querySelector('#ptsWait');
+    wait.style.display = pend.waiting.length ? '' : 'none';
+    wait.innerHTML = `<h2>⏳ 等爸爸媽媽處理（${pend.waiting.length}）</h2><ul class="list">` + pend.waiting.map(r => `
+      <li><span class="grow">${esc(r.note || '')} <b class="num ${r.points < 0 ? 'neg' : 'pos'}">${r.points > 0 ? '+' : ''}${r.points}</b>
+        <div class="tiny">${mmdd(r.date)} · ${r.status === 'disputed' ? '我有異議：' + esc(r.dispute_note) : '申請中'}</div></span>
+        ${r.status === 'wait_parent' ? `<button class="btn sm" data-wd="${r.rec_id}">撤回</button>` : ''}</li>`).join('') + '</ul>';
+    wait.querySelectorAll('[data-wd]').forEach(b => b.onclick = async () => { if (await confirmBox('撤回這個申請？', '撤回')) run('pts.withdraw', { rec_id: b.dataset.wd }, '已撤回'); });
+    const rules = D.rules().filter(r => r.points > 0 && (!r.member_ids || String(r.member_ids).split(',').includes(me)));
+    this.el.querySelector('#ptsReqRules').innerHTML = rules.map(r => `<button class="rule plus" data-req="${r.rule_id}"><b class="num">+${r.points}</b>${esc(r.name)}</button>`).join('') || '<div class="empty">還沒有加分項目</div>';
+    this.el.querySelectorAll('[data-req]').forEach(b => b.onclick = () => this.openRequest(b.dataset.req));
+    this.el.querySelector('#ptsRecent').innerHTML = this.recentHtml(recent);
+    this.el.querySelectorAll('#ptsRecent li[data-id]').forEach(li => li.onclick = () => {
+      const r = recent.find(x => x.id === li.dataset.id);
+      if (r.kind === 'record') this.recordActions({ id: r.id, member_id: r.member_id, points: r.points, note: r.note, date: r.date, status: r.status });
+    });
+  },
+  confirmSheet(r) {
+    actionSheet((r.points > 0 ? '+' : '') + r.points + ' ' + (r.note || '') + '（' + mmdd(r.date) + '）', [
+      { text: '✅ 確認', cls: 'primary', fn: () => run('pts.confirm', { rec_id: r.rec_id, act: 'ok' }, '已確認') },
+      { text: '🙋 有異議', fn: () => this.disputeForm(r) }
+    ]);
+  },
+  disputeForm(r) {
+    openForm({
+      title: '有異議：' + this.ptsText(r), submitText: '送出', values: { note: '' },
+      fields: [{ key: 'note', label: '為什麼？（爸爸媽媽會看到）', type: 'textarea', required: true, placeholder: '例：是弟弟先打我的' }],
+      onSubmit: v => run('pts.confirm', { rec_id: r.rec_id, act: 'dispute', note: v.note }, '已送出，等爸媽決定')
+    });
+  },
+  openRequest(ruleId, date) {
+    const rule = ruleId ? D.rule(ruleId) : null;
+    openForm({
+      title: rule ? '申請加分：' + rule.name + ' +' + rule.points : '申請加分', submitText: '送出申請',
+      values: { points: rule ? rule.points : '', note: '', date: date || todayStr() },
+      fields: (rule ? [] : [{ key: 'points', label: '想加幾分', type: 'number', big: true, required: true }]).concat([
+        { key: 'note', label: rule ? '補充說明（選填）' : '做了什麼？', type: 'text', required: !rule, placeholder: rule ? '例：幫忙晾衣服' : '例：自己整理書包' },
+        { key: 'date', label: '日期', type: 'date' }
+      ]),
+      onSubmit: v => {
+        if (v.date > todayStr()) { toast('不能選未來的日期'); throw new Error('日期'); }
+        return run('pts.request', Object.assign({ rule_id: ruleId || '' }, v), '已送出，等爸媽覆核');
+      }
+    });
+  },
+
+  /** 目前選的記錄日期（預設今天） */
+  date() { const el = this.el && this.el.querySelector('#ptsDate'); return (el && el.value) || todayStr(); },
+
+  async applyRule(ruleId) {
+    if (!this.sel.length) return toast('請先選擇小孩');
+    const r = D.rule(ruleId);
+    const d = this.date();
+    await run('pts.add', { member_ids: this.sel, rule_id: ruleId, date: d, recorder_id: App.me },
+      (d !== todayStr() ? mmdd(d) + ' ' : '') + this.sel.map(D.name).join('、') + ' ' + (r.points > 0 ? '+' : '') + r.points + ' ' + r.name + '，等確認');
+  },
+
+  openCustom(v) {
+    v = v || {};
+    openForm({
+      title: '加扣分', submitText: '記錄',
+      values: { date: v.date || this.date(), member_ids: this.sel.slice(), points: '', note: '' },
+      fields: [
+        { key: 'member_ids', label: '小孩（可複選）', type: 'multichips', options: () => opt(D.kids(), 'member_id', 'name'), required: true },
+        { key: 'points', label: '點數（扣分請輸入負數）', type: 'number', big: true, required: true },
+        { key: 'note', label: '原因', type: 'text', placeholder: '例：幫忙倒垃圾' },
+        { key: 'date', label: '日期', type: 'date' }
+      ],
+      onSubmit: x => run('pts.add', Object.assign({}, x, { recorder_id: App.me }), '已送出，等小朋友確認')
+    });
+  },
+
+  editRecord(ref) {
+    openForm({
+      title: '修改加扣分', values: { member_id: ref.member_id, points: ref.points, note: ref.note, date: ref.date },
+      fields: [
+        { key: 'member_id', label: '小孩', type: 'chips', options: () => opt(D.kids(), 'member_id', 'name') },
+        { key: 'points', label: '點數', type: 'number', big: true, required: true },
+        { key: 'note', label: '原因', type: 'text' },
+        { key: 'date', label: '日期', type: 'date' }
+      ],
+      extra: [{ text: '刪除', cls: 'danger', fn: async (x, close) => { if (await confirmBox('刪除這筆加扣分？', '刪除')) { await run('pts.delete', { rec_id: ref.id }, '已刪除'); close(); } } }],
+      onSubmit: x => run('pts.update', Object.assign({ rec_id: ref.id }, x), Number(x.points) !== Number(ref.points) || x.member_id !== ref.member_id ? '已更新，等小朋友重新確認' : '已更新')
+    });
+  },
+
+  /* ---------- 每月結算 ---------- */
+  drawSettle(pv) {
+    this.settleMonth = pv.month;
+    this.negChoice = this.negChoice || {};
+    const box = this.el.querySelector('#ptsSettle');
+    const pending = pv.kids.filter(k => !k.settled && !k.blocked);
+    const rows = pv.kids.map(k => {
+      let right;
+      if (k.settled) right = `<span class="badge good">已結算</span><div class="tiny">${esc(k.settled.note)}</div>`;
+      else if (k.blocked) right = `<span class="badge">${esc(k.blocked)}</span>`;
+      else if (k.points > 0) right = `<b class="num">${money(k.amount)}</b>`;
+      else if (k.points < 0) {
+        const c = this.negChoice[k.member_id] || 'carry';
+        right = `<div class="seg" data-neg="${k.member_id}"><button data-v="carry" class="${c === 'carry' ? 'on' : ''}">帶到下月</button><button data-v="reset" class="${c === 'reset' ? 'on' : ''}">歸零</button></div>`;
+      } else right = '<span class="muted small">0 點，不用換</span>';
+      return `<li><i class="dot" style="background:${esc(k.color)}"></i><span class="grow">${esc(k.name)}
+        ${k.settled ? '' : `<span class="num ${k.points < 0 ? 'neg' : ''}">${k.points} 點</span>`}</span><div style="text-align:right">${right}</div></li>`;
+    }).join('');
+    const total = pending.reduce((s, k) => s + (k.points > 0 ? k.amount : 0), 0);
+    box.innerHTML = `<h2><span>每月結算：點數換零用錢</span><span class="sp"></span>
+        <button class="iconbtn" data-m="-1">‹</button><b style="font-size:14px">${esc(pv.label)}</b><button class="iconbtn" data-m="1">›</button></h2>
+      <div class="tiny" style="margin-bottom:4px">把截至${pv.closed ? '月底' : '今天'}的全部點數換成零用錢（${pv.rate} 元／點），由「${esc(D.name(D.setting('pts_allowance_payer', 'FUND')))}」付款，自動記帳。${pv.closed ? '' : '<b>這個月還沒結束</b>，月底後再結算比較準。'}</div>
+      <ul class="list">${rows}</ul>
+      ${pending.length ? `<div class="actions"><button class="btn primary" id="ptsSettleGo">結算 ${esc(pv.label)}${total ? '（共 ' + money(total) + '）' : ''}</button></div>` : ''}`;
+    box.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const next = addMonths(pv.month + '-01', Number(b.dataset.m)).slice(0, 7);
+      if (next > todayStr().slice(0, 7)) return toast('不能結算未來的月份');
+      this.settleMonth = next; this.refresh();
+    });
+    box.querySelectorAll('[data-neg] button').forEach(b => b.onclick = () => { this.negChoice[b.parentNode.dataset.neg] = b.dataset.v; this.drawSettle(pv); });
+    const go = box.querySelector('#ptsSettleGo');
+    if (go) go.onclick = async () => {
+      const lines = pending.map(k => k.name + '：' + (k.points > 0 ? k.points + ' 點 → ' + money(k.amount) : k.points < 0 ? k.points + ' 點（' + ((this.negChoice[k.member_id] || 'carry') === 'reset' ? '歸零' : '帶到下月') + '）' : '0 點'));
+      if (!await confirmBox('結算 ' + pv.label + '？\n' + lines.join('\n'), '結算')) return;
+      const negative = {};
+      pending.forEach(k => { if (k.points < 0) negative[k.member_id] = this.negChoice[k.member_id] || 'carry'; });
+      await run('pts.monthSettle', { month: pv.month, negative, recorder_id: App.me }, pv.label + ' 結算完成');
+    };
+  },
+
+  async redeemActions(ref) {
+    if (await confirmBox('取消這筆月結？點數會恢復，自動產生的零用錢記帳也會一併刪除；之後可以重新結算。', '取消月結')) await run('pts.redeemDelete', { red_id: ref.id }, '已取消，可重新結算');
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 全家記帳
+ * ============================================================ */
+Views.acc = {
+  month: null,
+  init(el) {
+    this.el = el;
+    this.month = todayStr().slice(0, 7);
+    el.innerHTML = `
+      <div class="calhead"><button class="iconbtn" id="accPrev">‹</button><div class="title" id="accTitle"></div><button class="iconbtn" id="accNext">›</button></div>
+      <div class="stats" id="accStats"></div>
+      <div class="card" style="margin-top:12px"><h2>誰付的</h2><div id="accPayers"></div></div>
+      <div class="card"><h2><span>預算</span><span class="sp"></span><button class="btn sm" onclick="App.show('settings');Views.settings.open('budgets')">設定</button></h2><div id="accBudgets"></div></div>
+      <div class="card" id="accInvCard" style="display:none"><h2><span>📈 股利</span><span class="sp"></span><button class="btn sm" id="accInvQuery">🔍 查詢</button> <button class="btn sm" id="accInvMore">持股與明細</button></h2><div id="accInv"></div></div>
+      <div class="card" id="accRecurringCard"><h2>本月固定收支</h2><ul class="list" id="accRecurring"></ul></div>
+      <div class="card"><h2><span>本月紀錄</span><span class="sp"></span><button class="btn sm" id="accSearch">🔍 搜尋</button></h2><ul class="list" id="accRecent"></ul></div>`;
+    el.querySelector('#accPrev').onclick = () => { this.month = addMonths(this.month + '-01', -1).slice(0, 7); this.refresh(); };
+    el.querySelector('#accNext').onclick = () => { this.month = addMonths(this.month + '-01', 1).slice(0, 7); this.refresh(); };
+    el.querySelector('#accSearch').onclick = () => this.openSearch();
+    el.querySelector('#accInvMore').onclick = () => this.invSheet();
+    el.querySelector('#accInvQuery').onclick = () => this.invQuery();
+    this.refresh();
+  },
+
+  async refresh() {
+    let o; try { o = await api('acc.overview', { month: this.month }); } catch (e) { return toast('⚠ ' + e.message); }
+    this.el.querySelector('#accTitle').textContent = monthLabel(this.month);
+    this.el.querySelector('#accStats').innerHTML = `
+      <div class="stat"><div class="k">支出</div><div class="v num neg">${money(o.expense)}</div><div class="tiny">固定 ${money(o.expenseFixed)}<br>變動 ${money(o.expenseVariable)}</div></div>
+      <div class="stat"><div class="k">收入</div><div class="v num pos">${money(o.income)}</div></div>
+      <div class="stat"><div class="k">${esc(App.boot.fund.name)}餘額</div><div class="v num">${money(o.fundBalance)}</div></div>`;
+    const maxPay = Math.max(1, ...o.byPayer.map(x => x.amount));
+    this.el.querySelector('#accPayers').innerHTML = o.byPayer.map(x => `
+      <div class="row" style="margin:6px 0"><span style="width:64px"><i class="dot" style="background:${esc(D.color(x.id))}"></i> ${esc(x.name)}</span>
+        <div class="bar grow"><i style="width:${x.amount / maxPay * 100}%;background:${esc(D.color(x.id))}"></i></div>
+        <span class="num small" style="width:84px;text-align:right">${money(x.amount)}</span></div>`).join('');
+    this.el.querySelector('#accBudgets').innerHTML = o.budgets.length ? o.budgets.map(b => {
+      const cls = b.pct >= 1 ? 'bad' : b.pct >= 0.8 ? 'warn' : '';
+      return `<div style="margin:8px 0"><div class="row small"><span class="grow">${esc(b.name)}</span><span class="num">${money(b.spent)} / ${money(b.budget)}（${Math.round(b.pct * 100)}%）</span></div>
+        <div class="bar ${cls}"><i style="width:${Math.min(100, b.pct * 100)}%"></i></div></div>`;
+    }).join('') : '<div class="tiny">尚未設定預算。建議上線 2～3 個月、累積資料後，到設定頁「套用建議值」。</div>';
+    this.el.querySelector('#accRecurringCard').style.display = o.recurring.length ? '' : 'none';
+    this.el.querySelector('#accRecurring').innerHTML = o.recurring.map(r => `
+      <li><div class="grow"><div>${esc(r.name)}</div><div class="tiny">${mmdd(r.due)} 到期 · ${esc(D.name(r.payer_id))}${r.auto_create ? ' · 到期自動入帳' : ''}</div></div>
+        <span class="num">${money(r.amount)}</span><button class="btn sm" data-rr="${esc(r.rr_id)}" data-due="${r.due}">入帳</button></li>`).join('');
+    this.el.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => run('acc.recurringPost', { rr_id: b.dataset.rr, date: b.dataset.due, recorder_id: App.me }, '已入帳'));
+    this.renderList(this.el.querySelector('#accRecent'), o.recent);
+    this.invCard();
+  },
+
+  /* ---------- 股利 ---------- */
+  async invCard() {
+    const card = this.el.querySelector('#accInvCard');
+    if (!D.holdings(true).length) { card.style.display = ''; this.el.querySelector('#accInv').innerHTML = '<div class="tiny">還沒有設定持股。按「持股與明細」輸入代號與股數，系統每天會自動抓除息公告。</div>'; return; }
+    let o; try { o = this.inv = await api('inv.overview', {}); } catch (e) { return; }
+    card.style.display = '';
+    const today = o.today;
+    const open = o.open.filter(e => e.pay_date <= addDays(today, 45) || e.status === 'awaiting');
+    this.el.querySelector('#accInv').innerHTML = `
+      <div class="row small tap" data-q style="margin-bottom:6px"><span class="grow">${o.year} 年已入帳</span><b class="num pos">${money(o.accTotal)}</b><span class="tiny">　明細 ›</span></div>
+      <ul class="list">${open.map(e => this.invLi(e, today)).join('') || '<li class="empty">近期沒有股利</li>'}</ul>`;
+    this.el.querySelectorAll('#accInv [data-ev]').forEach(li => li.onclick = () => this.invEvent(li.dataset.ev));
+    const q = this.el.querySelector('#accInv [data-q]'); if (q) q.onclick = () => this.invQuery();
+  },
+  invLi(e, today) {
+    const due = e.status === 'awaiting' && e.pay_date <= today;
+    const st = e.status === 'confirmed' ? '<span class="badge good">已入帳</span>' : e.status === 'skipped' ? '<span class="badge">不記</span>' :
+      due ? '<span class="badge warn">待確認</span>' : e.status === 'awaiting' ? '<span class="badge">已除息</span>' : '<span class="badge">待除息</span>';
+    const amt = e.status === 'confirmed' ? (Number(e.actual) || e.est_net) : e.est_net;
+    return `<li class="tap" data-ev="${esc(e.ev_id)}"><i class="dot" style="background:${esc(D.invColor(e.code))}"></i>
+      <div class="grow"><div>${esc(e.code)} ${esc(e.name)} ${st}</div>
+        <div class="tiny">除息 ${mmdd(e.ex_date)} · 發放 ${mmdd(e.pay_date)}${e.pay_est && e.status !== 'confirmed' ? '（估）' : ''} · ${Number(e.shares || 0).toLocaleString()} 股 × ${e.cash_per_share}</div></div>
+      <b class="num ${e.status === 'skipped' ? '' : 'pos'}">${e.status === 'confirmed' ? '' : '≈'}${money(amt)}</b></li>`;
+  },
+  async invEvent(id) {
+    const o = this.inv && (this.inv.open.concat(this.inv.done)).some(e => e.ev_id === id) ? this.inv : (this.inv = await run('inv.overview', {}));
+    const e = o.open.concat(o.done).find(x => x.ev_id === id);
+    if (!e) return toast('找不到這筆股利');
+    const open = e.status === 'upcoming' || e.status === 'awaiting';
+    const info = `${e.code} ${e.name}\n除息 ${e.ex_date} · 發放 ${e.pay_date}${e.pay_est ? '（預估）' : ''}\n${Number(e.shares || 0).toLocaleString()} 股 × 每股 ${e.cash_per_share} = ${money(e.est_gross)}\n補充保費 ${money(e.est_nhi)} · 匯費 ${money(e.est_fee)}\n預估入帳 ${money(e.est_net)}` +
+      (e.status === 'confirmed' ? `\n實際入帳 ${money(e.actual || e.est_net)}` : '') + (e.note ? '\n' + e.note : '');
+    const s = openSheet(`<h3><span class="sp">📈 ${esc(e.code)} 股利</span><button class="iconbtn" data-close>✕</button></h3>
+      <div class="small" style="white-space:pre-line;line-height:1.7;margin-bottom:12px">${esc(info)}</div><div class="list-actions"></div>`);
+    s.el.querySelector('[data-close]').onclick = s.close;
+    const box = s.el.querySelector('.list-actions');
+    const btn = (text, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.style.cssText = 'display:block;width:100%;margin-bottom:8px;text-align:left'; b.textContent = text; b.onclick = () => { s.close(); fn(); }; box.appendChild(b); };
+    if (open) {
+      if (e.status === 'awaiting') btn('✅ 正確，入帳 ' + money(e.est_net), 'primary', () => run('inv.confirm', { ev_id: e.ev_id, recorder_id: App.me }, '已入帳'));
+      btn('✏️ 輸入實際金額入帳', '', () => openForm({
+        title: e.code + ' 實際入帳', submitText: '入帳', values: { amount: e.est_net, date: e.pay_date <= todayStr() ? e.pay_date : todayStr() },
+        fields: [{ key: 'amount', label: '實際入帳金額', type: 'number', big: true, required: true }, { key: 'date', label: '入帳日', type: 'date' }],
+        onSubmit: v => run('inv.confirm', { ev_id: e.ev_id, amount: v.amount, date: v.date, recorder_id: App.me }, '已入帳')
+      }));
+      btn('📝 修改發放日／每股金額／股數', '', () => openForm({
+        title: '修改 ' + e.code + ' 股利', values: { pay_date: e.pay_date, cash_per_share: e.cash_per_share, shares: e.shares, note: e.note },
+        fields: [
+          { key: 'pay_date', label: '發放日', type: 'date', help: '公告沒有發放日，預設是除息日後 ' + D.setting('inv_pay_lag_days', 21) + ' 天；確定日期後改這裡，當天會推 LINE 請你核對' },
+          { key: 'cash_per_share', label: '每股現金股利', type: 'number', step: '0.0001' },
+          { key: 'shares', label: '除息日持股（股）', type: 'number' },
+          { key: 'note', label: '備註', type: 'text' }
+        ],
+        onSubmit: v => run('inv.save', Object.assign({ ev_id: e.ev_id }, v), '已更新')
+      }));
+      btn('⏭ 這筆不記（保留紀錄）', '', () => run('inv.skip', { ev_id: e.ev_id }, '已略過'));
+      btn('🗑 刪除這筆', 'danger', async () => { if (await confirmBox('刪除 ' + e.code + ' ' + mmdd(e.ex_date) + ' 這筆股利？\n刪除後每日抓公告也不會再加回來。', '刪除')) run('inv.delete', { ev_id: e.ev_id }, '已刪除'); });
+    } else if (e.status === 'confirmed') {
+      if (e.acc_rec_id) btn('查看記帳紀錄', '', () => this.editById(e.acc_rec_id));
+      btn('↩ 取消入帳（刪除記帳、改回待入帳）', '', async () => { if (await confirmBox('刪除這筆股利收入，改回待入帳？', '取消入帳')) run('inv.reopen', { ev_id: e.ev_id }, '已改回待入帳'); });
+      btn('🗑 刪除這筆股利（連同記帳）', 'danger', async () => { if (await confirmBox('刪除 ' + e.code + ' 這筆股利，以及對應的收入記帳？', '刪除')) run('inv.delete', { ev_id: e.ev_id }, '已刪除'); });
+    } else {
+      btn('↩ 恢復成待入帳', '', () => run('inv.reopen', { ev_id: e.ev_id }, '已恢復'));
+      btn('🗑 刪除這筆', 'danger', async () => { if (await confirmBox('刪除 ' + e.code + ' 這筆股利？', '刪除')) run('inv.delete', { ev_id: e.ev_id }, '已刪除'); });
+    }
+  },
+  /** 股利查詢：日期區間（依入帳日）＋代號 */
+  invQuery() {
+    const wrap = document.createElement('div');
+    const s = openSheet(wrap);
+    const today = todayStr(), y = today.slice(0, 4);
+    const f = { from: y + '-01-01', to: today, code: '' };
+    const ranges = [
+      ['今年', y + '-01-01', today], ['去年', (y - 1) + '-01-01', (y - 1) + '-12-31'],
+      ['近 12 個月', addDays(addMonths(today, -12), 1), today], ['全部', '2000-01-01', today]
+    ];
+    const codes = D.holdings(true).map(h => ({ value: h.code, label: h.code + ' ' + (h.name || '') }));
+    wrap.innerHTML = `<h3><span class="sp">🔍 股利查詢</span><button class="iconbtn" data-close>✕</button></h3>
+      <div class="seg" data-ranges style="margin-bottom:8px">${ranges.map((r, i) => `<button data-r="${i}" class="${i === 0 ? 'on' : ''}">${r[0]}</button>`).join('')}</div>
+      <div class="row wrap field"><input type="date" data-f="from" value="${f.from}" class="grow"> ～ <input type="date" data-f="to" value="${f.to}" class="grow"></div>
+      <div class="row wrap field"><select data-f="code"><option value="">全部股票</option>${codes.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>
+      <div class="actions"><button class="btn left" data-csv>匯出 CSV</button><button class="btn primary" data-go>查詢</button></div>
+      <div data-out></div>
+      <p class="tiny">以記帳裡「投資收益」分類的收入計算、依入帳日篩選，手動記的股利也包含在內。</p>`;
+    wrap.querySelectorAll('select, input').forEach(el => el.style.cssText += 'border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;flex:1;min-width:120px');
+    wrap.querySelector('[data-close]').onclick = s.close;
+    let last = null;
+    const go = async () => {
+      wrap.querySelectorAll('[data-f]').forEach(el => f[el.dataset.f] = el.value);
+      if (f.from > f.to) return toast('開始日不能晚於結束日');
+      last = await run('inv.query', f);
+      const max = Math.max(1, ...last.byCode.map(x => x.amount));
+      wrap.querySelector('[data-out]').innerHTML = `
+        <div class="stats" style="margin:10px 0;grid-template-columns:1fr 1fr"><div class="stat"><div class="k">股利合計</div><div class="v num pos">${money(last.total)}</div><div class="tiny">${last.count} 筆</div></div>
+          <div class="stat"><div class="k">補充保費</div><div class="v num">${money(last.nhi)}</div><div class="tiny">已扣除</div></div></div>
+        ${last.byCode.length > 1 ? `<div style="margin-bottom:10px">${last.byCode.map(x => `
+          <div class="row" style="margin:6px 0"><span style="width:96px" class="small"><i class="dot" style="background:${esc(D.invColor(x.code))}"></i> ${esc(x.code)}</span>
+            <div class="bar grow"><i style="width:${x.amount / max * 100}%;background:${esc(D.invColor(x.code))}"></i></div>
+            <span class="num small" style="width:84px;text-align:right">${money(x.amount)}</span></div>`).join('')}</div>` : ''}
+        <ul class="list">${last.rows.map(r => `<li class="tap" data-rec="${esc(r.rec_id)}"><i class="dot" style="background:${esc(D.invColor(r.code))}"></i>
+          <div class="grow"><div>${esc(r.code)} ${esc(r.name)}</div>
+            <div class="tiny">${r.date} 入帳${r.ex_date ? ' · 除息 ' + mmdd(r.ex_date) : ''}${r.shares !== '' ? ' · ' + Number(r.shares).toLocaleString() + ' 股 × ' + r.cash_per_share : ''}${r.nhi ? ' · 補充保費 ' + money(r.nhi) : ''}</div></div>
+          <b class="num pos">${money(r.amount)}</b></li>`).join('') || '<li class="empty">這段期間沒有股利</li>'}</ul>`;
+      wrap.querySelectorAll('[data-rec]').forEach(li => li.onclick = () => { s.close(); this.editById(li.dataset.rec); });
+    };
+    wrap.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      const r = ranges[Number(b.dataset.r)];
+      wrap.querySelector('[data-f="from"]').value = r[1]; wrap.querySelector('[data-f="to"]').value = r[2];
+      wrap.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b));
+      go();
+    });
+    wrap.querySelectorAll('[data-f]').forEach(el => el.addEventListener('change', () => { wrap.querySelectorAll('[data-r]').forEach(x => x.classList.remove('on')); go(); }));
+    wrap.querySelector('[data-go]').onclick = go;
+    wrap.querySelector('[data-csv]').onclick = async () => {
+      if (!last) await go();
+      const rows = [['入帳日', '代號', '名稱', '入帳金額', '除息日', '股數', '每股', '毛額', '補充保費', '匯費', '說明']].concat(last.rows.map(r => [
+        r.date, r.code, r.name, r.amount, r.ex_date, r.shares, r.cash_per_share, r.gross, r.nhi, r.fee, r.detail || '']));
+      const csv = '\ufeff' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = '股利_' + f.from + '_' + f.to + '.csv'; a.click();
+    };
+    go();
+  },
+  async invSheet() {
+    const o = this.inv = await run('inv.overview', {});
+    const wrap = document.createElement('div');
+    const s = openSheet(wrap);
+    wrap.innerHTML = `<h3><span class="sp">📈 持股與股利</span><button class="iconbtn" data-close>✕</button></h3>
+      <h2 style="font-size:14px">持股（股數請手動更新）</h2><div data-hold></div>
+      <div class="row" style="margin-top:16px"><b class="grow" style="font-size:14px">待處理</b><button class="btn sm" data-add>＋ 手動新增</button></div><ul class="list" data-open></ul>
+      <h2 style="font-size:14px;margin-top:16px">${o.year} 年已入帳 <span class="num pos">${money(o.total)}</span></h2>
+      <div class="small">${o.byCode.map(x => `<span style="white-space:nowrap;margin-right:12px"><i class="dot" style="background:${D.invColor(x.code)}"></i> ${esc(x.code)} <b class="num">${money(x.amount)}</b></span>`).join('') || '<span class="tiny">尚無</span>'}</div>
+      <ul class="list" data-done style="margin-top:6px"></ul>
+      <div class="actions"><span class="tiny left">公告更新：${esc(o.lastFetch || '尚未抓取')}</span><button class="btn sm" data-fetch>立即抓公告</button></div>
+      <p class="tiny">資料來源：證交所、櫃買中心除權除息預告（含 ETF）。公告沒有發放日，預估為除息日後 ${esc(D.setting('inv_pay_lag_days', 21))} 天，可逐筆修改。補充保費：單筆 ≥ ${money(D.setting('inv_nhi_threshold', 20000))} 扣 ${(Number(D.setting('inv_nhi_rate', 0.0211)) * 100).toFixed(2)}%。</p>`;
+    wrap.querySelector('[data-close]').onclick = s.close;
+    Views.settings.editor(wrap.querySelector('[data-hold]'), {
+      table: 'inv_holdings', pk: 'hold_id', rows: D.holdings(true), compact: true, hardDelete: true,
+      cols: [
+        { key: 'code', label: '代號', placeholder: '0050', width: '80px' },
+        { key: 'shares', label: '股數', type: 'number', width: '96px' },
+        { key: 'name', label: '名稱', placeholder: '元大台灣50' },
+        { key: 'active', label: '持有', type: 'checkbox' }
+      ],
+      newRow: () => ({ code: '', name: '', shares: '', active: true, sort: Views.settings.nextSort(D.holdings(true)) }),
+      validate: rows => rows.some(r => !String(r.code || '').trim()) ? '代號不能空白' : '',
+      note: '1 張 = 1,000 股。賣掉了可取消勾選「持有」；輸入錯誤按 🗑 刪除後儲存（已記的股利不受影響）。',
+      after: () => { s.close(); this.invSheet(); }
+    });
+    const today = o.today;
+    wrap.querySelector('[data-open]').innerHTML = o.open.map(e => this.invLi(e, today)).join('') || '<li class="empty">沒有待處理的股利</li>';
+    wrap.querySelector('[data-done]').innerHTML = o.done.map(e => this.invLi(e, today)).join('');
+    wrap.querySelectorAll('[data-ev]').forEach(li => li.onclick = () => { s.close(); this.invEvent(li.dataset.ev); });
+    wrap.querySelector('[data-fetch]').onclick = async () => {
+      const r = await run('inv.fetch', {});
+      toast(`公告 ${r.fetched} 筆，新增 ${r.created}、更新 ${r.updated}` + (r.errors.length ? '\n⚠ ' + r.errors.join('；') : ''), 4000);
+      s.close(); this.invSheet();
+    };
+    wrap.querySelector('[data-add]').onclick = () => { s.close(); openForm({
+      title: '手動新增股利', submitText: '新增', values: { code: (D.holdings()[0] || {}).code || '', ex_date: todayStr(), pay_date: '', cash_per_share: '' },
+      fields: [
+        { key: 'code', label: '代號', placeholder: '例：0050、00679B', required: true, rerender: 'code',
+          suggest: () => D.holdings(true).map(h => h.code),
+          help: '可直接輸入；不在持股清單的代號，填下方名稱與股數會一併加入持股' },
+        { key: 'name', label: '名稱', placeholder: '例：元大台灣50', show: v => !D.holdings(true).some(h => h.code === String(v.code || '').trim().toUpperCase()) },
+        { key: 'shares', label: '持股（股）', type: 'number', show: v => !D.holdings(true).some(h => h.code === String(v.code || '').trim().toUpperCase()), help: '1 張 = 1,000 股' },
+        { key: 'ex_date', label: '除息日', type: 'date' },
+        { key: 'pay_date', label: '發放日（空白 = 預估）', type: 'date' },
+        { key: 'cash_per_share', label: '每股現金股利', type: 'number', step: '0.0001', required: true },
+        { key: 'stock_ratio', label: '每股配股（選填，例 0.05）', type: 'number', step: '0.0001' }
+      ],
+      onSubmit: v => run('inv.save', Object.assign({}, v, { code: String(v.code || '').trim().toUpperCase() }), '已新增')
+    }); };
+  },
+
+  renderList(ul, recs) {
+    ul.innerHTML = recs.map(r => {
+      const title = r.type === 'transfer' ? D.name(r.payer_id) + ' → ' + D.name(r.to_payer_id) : (r.note || D.catLabel(r.cat_id));
+      const sub = r.type === 'transfer' ? '轉帳' : D.catLabel(r.cat_id) + ' · ' + D.name(r.payer_id) + (r.owner_id && r.owner_id !== 'ALL' ? ' · 給' + D.name(r.owner_id) : '');
+      return `<li class="tap" data-id="${esc(r.rec_id)}"><i class="dot" style="background:${esc(r.type === 'transfer' ? D.color(r.to_payer_id) : D.catColor(r.cat_id))}"></i>
+        <div class="grow"><div>${esc(title)}${r.type !== 'transfer' && r.nature === 'fixed' ? ' <span class="badge warn">固定</span>' : ''}</div>
+          ${r.detail ? `<div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(r.detail).replace(/\s*\n\s*/g, '；'))}</div>` : ''}
+          <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）· ${esc(sub)}${r.source === 'line' ? ' · LINE' : ''}</div></div>
+        <b class="num ${r.type === 'expense' ? 'neg' : r.type === 'income' ? 'pos' : ''}">${r.type === 'expense' ? '−' : r.type === 'income' ? '+' : ''}${money(r.amount)}</b></li>`;
+    }).join('') || '<li class="empty">沒有紀錄</li>';
+    ul.querySelectorAll('li[data-id]').forEach(li => li.onclick = () => this.editById(li.dataset.id));
+  },
+
+  async editById(id) {
+    const r = await run('acc.get', { rec_id: id });
+    if (!r) return toast('找不到這筆紀錄');
+    this.openForm(r);
+  },
+
+  openForm(v) {
+    v = v || {};
+    const isNew = !v.rec_id;
+    const vals = Object.assign({ type: 'expense', amount: '', date: todayStr(), cat_id: '', payer_id: App.me || 'FUND', to_payer_id: 'FUND', owner_id: 'ALL', account_id: '', note: '', detail: '', nature: 'variable' }, v, { nature: v.nature === 'fixed' ? 'fixed' : 'variable' });
+    const payerOpts = () => D.payers().map(p => ({ value: p.id, label: p.name, color: p.color }));
+    openForm({
+      title: isNew ? '記一筆' : '修改紀錄', submitText: isNew ? '記錄' : '儲存', values: vals,
+      fields: [
+        { key: 'type', type: 'seg', options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '轉帳／存公基金' }] },
+        { key: 'amount', label: '金額', type: 'number', big: true, required: true },
+        { key: 'cat_id', label: '分類', type: 'catpick', catModule: 'acc', kind: x => x.type, show: x => x.type !== 'transfer' },
+        { key: 'payer_id', label: '付款來源', type: 'chips', options: payerOpts, show: x => x.type === 'expense' },
+        { key: 'payer_id', label: '收入歸入', type: 'chips', options: payerOpts, show: x => x.type === 'income' },
+        { key: 'payer_id', label: '從誰轉出', type: 'chips', options: payerOpts, show: x => x.type === 'transfer' },
+        { key: 'to_payer_id', label: '轉入', type: 'chips', options: payerOpts, show: x => x.type === 'transfer' },
+        { key: 'note', label: '品項', type: 'text', placeholder: '例：全聯' },
+        { key: 'detail', label: '說明（選填）', type: 'textarea', placeholder: '例：明細、誰付的、用途' },
+        { key: 'nature', label: '性質', type: 'seg', show: x => x.type !== 'transfer', options: [{ value: 'variable', label: '變動' }, { value: 'fixed', label: '固定' }], help: '固定：每月或每年固定要付的（房貸、保費、學費…）；其餘為變動' },
+        { key: 'date', label: '日期', type: 'date' },
+        { key: 'owner_id', label: '為誰花的', type: 'select', show: x => x.type !== 'transfer', options: () => [{ value: 'ALL', label: '全家' }].concat(opt(D.members(), 'member_id', 'name')) },
+        { key: 'account_id', label: '支付方式（選填）', type: 'select', show: x => x.type !== 'transfer', options: () => [{ value: '', label: '不指定' }].concat(opt(D.accounts(), 'account_id', 'name')) }
+      ],
+      extra: isNew ? [] : [{ text: '刪除', cls: 'danger', fn: async (x, close) => {
+        if (await confirmBox(String(v.link_ref).indexOf('pts_redemption') === 0 ? '這筆是點數兌換產生的，刪除會一併取消兌換。確定刪除？' : '刪除這筆紀錄？', '刪除')) { await run('acc.delete', { rec_id: v.rec_id }, '已刪除'); close(); }
+      } }],
+      onSubmit: async x => {
+        if (isNew) {
+          const res = await run('acc.add', Object.assign({}, x, { recorder_id: App.me }));
+          toast(['已記錄 ' + money(res.record.amount)].concat(res.warnings).join('\n'), res.warnings.length ? 4000 : 2000);
+        } else await run('acc.update', x, '已更新');
+      }
+    });
+  },
+
+  openSearch() {
+    const wrap = document.createElement('div');
+    const s = openSheet(wrap);
+    const f = { from: addMonths(todayStr(), -3), to: todayStr(), type: '', cat_id: '', payer_id: '', owner_id: '', nature: '', keyword: '' };
+    const sel = (k, opts) => `<select data-f="${k}">${opts.map(o => `<option value="${esc(o.value)}" ${f[k] === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+    const catOpts = [{ value: '', label: '全部分類' }].concat(D.cats('acc').map(c => ({ value: c.cat_id, label: (c.parent_id ? '　' : '') + c.name })));
+    wrap.innerHTML = `<h3><span class="sp">搜尋紀錄</span><button class="iconbtn" data-close>✕</button></h3>
+      <div class="row wrap field"><input type="date" data-f="from" value="${f.from}" class="grow"> ～ <input type="date" data-f="to" value="${f.to}" class="grow"></div>
+      <div class="row wrap field">${sel('type', [{ value: '', label: '全部類型' }, { value: 'expense', label: '支出' }, { value: 'income', label: '收入' }, { value: 'transfer', label: '轉帳' }])}
+        ${sel('cat_id', catOpts)}</div>
+      <div class="row wrap field">${sel('payer_id', [{ value: '', label: '全部付款來源' }].concat(D.payers().map(p => ({ value: p.id, label: p.name }))))}
+        ${sel('owner_id', [{ value: '', label: '全部對象' }, { value: 'ALL', label: '全家' }].concat(opt(D.members(), 'member_id', 'name')))}
+        ${sel('nature', [{ value: '', label: '全部性質' }, { value: 'fixed', label: '固定' }, { value: 'variable', label: '變動' }])}</div>
+      <div class="field"><input data-f="keyword" placeholder="關鍵字（品項、說明、性質或分類）"></div>
+      <div class="actions"><button class="btn left" data-csv>匯出 CSV</button><button class="btn primary" data-go>搜尋</button></div>
+      <div class="muted small" data-sum style="margin:10px 0"></div><ul class="list" data-res></ul>`;
+    wrap.querySelectorAll('select, input').forEach(el => el.style.cssText += 'border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;flex:1;min-width:120px');
+    wrap.querySelector('[data-close]').onclick = s.close;
+    let last = null;
+    const go = async () => {
+      wrap.querySelectorAll('[data-f]').forEach(el => f[el.dataset.f] = el.value);
+      last = await run('acc.search', f);
+      wrap.querySelector('[data-sum]').textContent = `共 ${last.count} 筆 · 支出 ${money(last.expense)}（固定 ${money(last.expenseFixed)}／變動 ${money(last.expenseVariable)}）· 收入 ${money(last.income)}`;
+      this.renderList(wrap.querySelector('[data-res]'), last.records);
+      wrap.querySelectorAll('[data-res] li[data-id]').forEach(li => li.addEventListener('click', s.close));
+    };
+    wrap.querySelector('[data-go]').onclick = go;
+    wrap.querySelector('[data-csv]').onclick = async () => {
+      if (!last) await go();
+      const rows = [['日期', '類型', '金額', '分類', '付款來源', '轉入', '對象', '品項', '說明', '性質', '記錄人']].concat(last.records.map(r => [
+        r.date, { expense: '支出', income: '收入', transfer: '轉帳' }[r.type], r.amount, r.type === 'transfer' ? '' : D.catLabel(r.cat_id),
+        D.name(r.payer_id), r.to_payer_id ? D.name(r.to_payer_id) : '', D.name(r.owner_id), r.note, r.detail || '', r.type === 'transfer' ? '' : (r.nature === 'fixed' ? '固定' : '變動'), D.name(r.recorder_id)]));
+      const csv = '﻿' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = '記帳_' + f.from + '_' + f.to + '.csv'; a.click();
+    };
+    go();
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 提醒（v1.9：備忘併入提醒；起日～迄日）
+ * ============================================================ */
+Views.memo = {
+  data: null,
+  init(el) {
+    this.el = el;
+    el.innerHTML = `
+      <div class="row" style="margin-bottom:10px"><b class="grow" style="font-size:16px">🔔 提醒</b><button class="btn sm primary" id="memoAdd">＋ 新增</button></div>
+      <div id="memoBody"></div>`;
+    el.querySelector('#memoAdd').onclick = () => this.quickAdd();
+    this.refresh();
+  },
+  async refresh() {
+    try { this.data = await api('memo.list', {}); } catch (e) { return toast('⚠ ' + e.message); }
+    this.draw();
+  },
+  quickAdd(date) { this.openItemForm({ due_date: date || '' }); },
+
+  draw() {
+    if (!this.data) return;
+    const body = this.el.querySelector('#memoBody');
+    const open = this.data.items.filter(i => i.instance);
+    const done = this.data.items.filter(i => !i.instance);
+    body.innerHTML = `<div class="card"><ul class="list">${open.map(i => this.itemLi(i)).join('') || '<li class="empty">沒有待辦提醒</li>'}</ul></div>` +
+      (done.length ? `<details class="sec"><summary>已結束（${done.length}）</summary><div class="body"><ul class="list">${done.map(i => this.itemLi(i)).join('')}</ul></div></details>` : '') +
+      '<p class="tiny">不設週期的提醒就是備忘。有填起日的，行事曆會從起日到迄日每天顯示；只填迄日就只顯示在迄日。</p>';
+    body.querySelectorAll('li[data-item]').forEach(li => li.onclick = () => this.reminderActions(li.dataset.item));
+  },
+
+  itemLi(i) {
+    let badge = '<span class="badge">已結束</span>';
+    if (i.instance) {
+      const n = i.days_left;
+      const cls = n < 0 ? 'bad' : n <= 7 ? 'warn' : 'good';
+      badge = `<span class="badge ${cls}">${daysLeftText(n)}</span>`;
+    }
+    const cyc = i.cycle_value ? `每 ${i.cycle_value} ${{ day: '天', week: '週', month: '個月', year: '年' }[i.cycle_unit] || '個月'}` : '單次';
+    return `<li class="tap" data-item="${esc(i.item_id)}"><div class="grow"><div>${esc(i.title)}${i.instance && i.instance.status === 'postponed' ? ' ⏰' : ''}</div>
+      <div class="tiny">${esc([i.effective_due ? (i.effective_start ? mmdd(i.effective_start) + '～' : '') + mmdd(i.effective_due) + (i.effective_time ? ' ' + i.effective_time : '') : '', cyc, D.catLabel(i.cat_id) === '未分類' || !i.cat_id ? '' : D.catLabel(i.cat_id), '通知 ' + String(i.recipient_ids || '').split(',').filter(Boolean).map(D.name).join('、')].filter(String).join(' · '))}</div></div>${badge}</li>`;
+  },
+
+  async ensureData() { if (!this.data) this.data = await api('memo.list', {}); },
+
+  async reminderActions(itemId) {
+    await this.ensureData();
+    let it = this.data.items.find(i => i.item_id === itemId);
+    if (!it) { this.data = await api('memo.list', {}); it = this.data.items.find(i => i.item_id === itemId); }
+    if (!it) return toast('找不到提醒');
+    const inst = it.instance;
+    const hist = (it.history || []).map(h => `${mmdd(h.due_date)} ${({ done: '已完成', cancelled: '已取消' })[h.status] || h.status}`).join('、');
+    actionSheet(it.title + (inst ? '（' + (it.effective_start ? mmdd(it.effective_start) + '～' : '') + mmdd(it.effective_due) + (it.effective_time ? ' ' + it.effective_time : '') + '，' + daysLeftText(it.days_left) + '）' : '') + (hist ? '\n紀錄：' + hist : ''), [
+      inst && { text: '✅ 完成' + (it.cycle_value ? '／更新下次日期' : ''), cls: 'primary', fn: () => this.doneForm(it) },
+      inst && { text: '⏰ 延後', fn: () => this.postponeForm(it) },
+      inst && { text: '🚫 取消這次' + (it.cycle_value ? '（依週期排下一次）' : ''), fn: async () => { if (await confirmBox('取消這次提醒？', '取消這次')) run('memo.instance.act', { inst_id: inst.inst_id, act: 'cancel', recorder_id: App.me }, '已取消'); } },
+      { text: '✏️ 編輯' + (inst ? '' : '／重新啟用'), fn: () => this.openItemForm(it) },
+      { text: '📨 立即測試通知', fn: () => run('memo.testNotify', { item_id: it.item_id }, '已送出測試通知') },
+      { text: '🗑 刪除提醒項目', cls: 'danger', fn: async () => { if (await confirmBox('刪除「' + it.title + '」？', '刪除')) run('memo.item.delete', { item_id: it.item_id }, '已刪除'); } }
+    ]);
+  },
+
+  doneForm(it) {
+    const next = it.cycle_value ? addCycle(todayStr(), it.cycle_value, it.cycle_unit) : '';
+    openForm({
+      title: '完成：' + it.title, submitText: '完成', values: { next_date: next, schedule: !!next },
+      fields: [
+        { key: 'schedule', label: '排定下一次', type: 'checkbox', rerender: true },
+        { key: 'next_date', label: '下一次到期日（預設 = 今天 + 原週期，可修改）', type: 'date', show: x => x.schedule }
+      ],
+      onSubmit: x => run('memo.instance.act', { inst_id: it.instance.inst_id, act: 'done', next_date: x.schedule ? x.next_date : '', recorder_id: App.me }, x.schedule && x.next_date ? '已完成，下次 ' + mmdd(x.next_date) : '已完成')
+    });
+  },
+
+  postponeForm(it) {
+    openForm({
+      title: '延後：' + it.title, submitText: '延後', values: { date: addDays(it.effective_due < todayStr() ? todayStr() : it.effective_due, 7), time: it.effective_time || '' },
+      fields: [{ key: 'date', label: '延後到', type: 'date', required: true }, { key: 'time', label: '時間（選填）', type: 'time' }],
+      onSubmit: x => run('memo.instance.act', { inst_id: it.instance.inst_id, act: 'postpone', date: x.date, time: x.time || '', recorder_id: App.me }, '已延後到 ' + mmdd(x.date) + (x.time ? ' ' + x.time : ''))
+    });
+  },
+
+  openItemForm(v) {
+    v = v || {};
+    const isNew = !v.item_id;
+    const recips = D.members().filter(m => m.role !== 'child');
+    openForm({
+      title: isNew ? '新增提醒' : '編輯提醒', submitText: '儲存',
+      values: Object.assign({
+        title: '', cat_id: (D.cats('memo')[0] || {}).cat_id || '', due_date: todayStr(), cycle_value: '', cycle_unit: 'month', lead_days: '',
+        recipient_ids: D.parents().map(m => m.member_id), channels: ['line'], note: ''
+      }, v, {
+        due_date: v.effective_due || v.due_date || todayStr(),
+        start_date: v.effective_start !== undefined ? v.effective_start : (v.instance ? '' : (v.start_date || '')),
+        due_time: v.effective_time !== undefined ? v.effective_time : (v.due_time || ''),
+        recipient_ids: Array.isArray(v.recipient_ids) ? v.recipient_ids : (v.recipient_ids ? String(v.recipient_ids).split(',') : D.parents().map(m => m.member_id)),
+        channels: Array.isArray(v.channels) ? v.channels : (v.channels ? String(v.channels).split(',') : ['line'])
+      }),
+      fields: [
+        { key: 'title', label: '項目', type: 'text', placeholder: '例：淨水器濾心', required: true },
+        { key: 'start_date', label: '起日（選填）', type: 'date', help: '有填：行事曆從起日到迄日每天顯示；沒填：只顯示在迄日。週期提醒的下一次會沿用同樣天數' },
+        { key: 'due_date', label: '迄日（到期日）', type: 'date', required: true },
+        { key: 'due_time', label: '時間（選填）', type: 'time', help: '有填時間：當天提前 ' + D.setting('memo_time_before_minutes', '60') + ' 分鐘通知，Google 日曆也會建在這個時段；沒填：當天早上通知' },
+        { key: 'cycle', type: 'html', html: x => `<label>週期（空白 = 單次）</label><div class="row"><input data-k="cycle_value" type="number" inputmode="numeric" value="${esc(x.cycle_value)}" placeholder="例：6" style="width:90px;border:1px solid var(--line);border-radius:10px;padding:9px">
+          <select data-k="cycle_unit" style="border:1px solid var(--line);border-radius:10px;padding:9px">${[['day', '天'], ['week', '週'], ['month', '個月'], ['year', '年']].map(u => `<option value="${u[0]}" ${x.cycle_unit === u[0] ? 'selected' : ''}>${u[1]}</option>`).join('')}</select></div>` },
+        { key: 'cat_id', label: '分類', type: 'chips', options: () => opt(D.cats('memo'), 'cat_id', 'name') },
+        { key: 'recipient_ids', label: '通知對象', type: 'multichips', options: () => opt(recips, 'member_id', 'name'), required: true },
+        { key: 'channels', label: '通知方式', type: 'multichips', options: [{ value: 'line', label: 'LINE' }, { value: 'email', label: 'Email' }, { value: 'calendar', label: 'Google 日曆' }], required: true },
+        { key: 'lead_days', label: '提前幾天提醒（逗號分隔，空白 = 預設 ' + D.setting('memo_default_lead_days', '7,1') + '）', type: 'text', placeholder: '例：14,3' },
+        { key: 'note', label: '備註', type: 'textarea' }
+      ],
+      onSubmit: x => {
+        if (x.start_date && x.start_date > x.due_date) { toast('起日不能晚於迄日'); throw new Error('起日不能晚於迄日'); }
+        return run('memo.item.save', Object.assign({}, x, { item_id: v.item_id, recorder_id: App.me }), '已儲存');
+      }
+    });
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 報表（Chart.js；載入失敗時只顯示數字清單）
+ * ============================================================ */
+Views.report = {
+  month: null, charts: [],
+  init(el) {
+    this.el = el;
+    this.month = todayStr().slice(0, 7);
+    el.innerHTML = `
+      <div class="calhead"><button class="iconbtn" id="repPrev">‹</button><div class="title" id="repTitle"></div><button class="iconbtn" id="repNext">›</button></div>
+      <div class="card"><h2>支出分類</h2><div class="chart-box" style="height:220px"><canvas id="repCat"></canvas></div><ul class="list" id="repCatList"></ul></div>
+      <div class="card"><h2>誰付的 / 為誰花的</h2><div class="chart-box" style="height:160px"><canvas id="repPayer"></canvas></div><ul class="list" id="repOwner"></ul></div>
+      <div class="card"><h2>收入分類</h2><ul class="list" id="repIncList"></ul></div>
+      <div class="card"><h2>近 12 個月收支</h2><div class="chart-box"><canvas id="repTrend"></canvas></div></div>
+      <div class="card"><h2>小孩點數（近 12 週淨增減）</h2><div class="chart-box"><canvas id="repPts"></canvas></div></div>`;
+    el.querySelector('#repPrev').onclick = () => { this.month = addMonths(this.month + '-01', -1).slice(0, 7); this.refresh(); };
+    el.querySelector('#repNext').onclick = () => { this.month = addMonths(this.month + '-01', 1).slice(0, 7); this.refresh(); };
+    this.refresh();
+  },
+  async refresh() {
+    let rep, pts;
+    try { [rep, pts] = await Promise.all([api('acc.report', { month: this.month }), api('pts.trend', {})]); } catch (e) { return toast('⚠ ' + e.message); }
+    this.el.querySelector('#repTitle').textContent = monthLabel(this.month);
+    const total = rep.byParent.reduce((s, x) => s + x.amount, 0);
+    this.el.querySelector('#repCatList').innerHTML = rep.byParent.map(x => `<li><i class="dot" style="background:${esc(x.color || '#999')}"></i><span class="grow">${esc(x.name)}</span>
+      <span class="small muted">${total ? Math.round(x.amount / total * 100) : 0}%</span><b class="num" style="width:90px;text-align:right">${money(x.amount)}</b></li>`).join('') || '<li class="empty">本月沒有支出</li>';
+    this.el.querySelector('#repIncList').innerHTML = (rep.byIncome || []).map(x => `<li><i class="dot" style="background:${esc(x.color || '#999')}"></i><span class="grow">${esc(x.name)}</span><b class="num pos">${money(x.amount)}</b></li>`).join('') || '<li class="empty">本月沒有收入</li>';
+    this.el.querySelector('#repOwner').innerHTML = rep.byOwner.map(x => `<li><span class="grow">為「${esc(x.name)}」花的</span><b class="num">${money(x.amount)}</b></li>`).join('');
+
+    this.charts.forEach(c => c.destroy()); this.charts = [];
+    try { await App.loadChart(); } catch (e) { /* 沒有圖表時只顯示清單 */ }
+    if (typeof Chart === 'undefined') return;
+    Chart.defaults.font.family = getComputedStyle(document.documentElement).fontFamily;
+    Chart.defaults.font.size = 12;
+    const tick = v => '$' + (Math.abs(v) >= 10000 ? (v / 10000).toFixed(v % 10000 ? 1 : 0) + '萬' : Number(v).toLocaleString());
+    if (rep.byParent.length) this.charts.push(new Chart(this.el.querySelector('#repCat'), {
+      type: 'doughnut',
+      data: { labels: rep.byParent.map(x => x.name), datasets: [{ data: rep.byParent.map(x => x.amount), backgroundColor: rep.byParent.map(x => x.color || '#999'), borderWidth: 1 }] },
+      options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'right' }, tooltip: { callbacks: { label: c => c.label + ' ' + money(c.parsed) } } } }
+    }));
+    this.charts.push(new Chart(this.el.querySelector('#repPayer'), {
+      type: 'bar',
+      data: { labels: rep.byPayer.map(x => x.name), datasets: [{ data: rep.byPayer.map(x => x.amount), backgroundColor: rep.byPayer.map(x => D.color(x.id)), borderRadius: 4 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => money(c.parsed.x) } } }, scales: { x: { ticks: { callback: tick }, grid: { color: '#eee' } }, y: { grid: { display: false } } } }
+    }));
+    this.charts.push(new Chart(this.el.querySelector('#repTrend'), {
+      type: 'bar',
+      data: {
+        labels: rep.trend.map(t => Number(t.month.slice(5)) + '月'),
+        datasets: [
+          { label: '固定支出', data: rep.trend.map(t => t.fixed), backgroundColor: '#8f2f28', stack: 'e' },
+          { label: '變動支出', data: rep.trend.map(t => t.variable), backgroundColor: '#e0857c', stack: 'e' },
+          { label: '收入', data: rep.trend.map(t => t.income - (t.dividend || 0)), backgroundColor: '#2e9b6a', stack: 'i' },
+          { label: '股利', data: rep.trend.map(t => t.dividend || 0), backgroundColor: '#1f7a8c', stack: 'i' }
+        ]
+      },
+      options: { maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ' ' + money(c.parsed.y) } } }, scales: { y: { stacked: true, ticks: { callback: tick }, grid: { color: '#eee' } }, x: { stacked: true, grid: { display: false } } } }
+    }));
+    this.charts.push(new Chart(this.el.querySelector('#repPts'), {
+      type: 'line',
+      data: { labels: pts.weeks.map(mmdd), datasets: pts.series.map(s => ({ label: s.name, data: s.values, borderColor: s.color, backgroundColor: s.color, tension: 0, pointRadius: 3 })) },
+      options: { maintainAspectRatio: false, scales: { y: { grid: { color: '#eee' } }, x: { grid: { display: false } } } }
+    }));
+  }
+};
+</script>
+
+  <script>
+/* ============================================================
+ * 設定：成員、分類、帳戶、規則、固定收支、預算、關鍵字、系統設定、說明
+ * ============================================================ */
+Views.settings = {
+  init(el) { this.el = el; this.refresh(); },
+  refresh() {
+    const b = App.boot;
+    this.el.innerHTML = `
+      <details class="sec" data-sec="me" open><summary>👤 登入與密碼</summary><div class="body">
+        <div class="row"><span class="grow">這支手機目前登入：<b>${esc(D.name(App.me) || '未登入')}</b>（記錄人一律是登入的人；家長登入記住 30 天）</span>
+          <button class="btn sm" onclick="App.pickMe()">切換</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn sm" id="setPinBtn">🔒 修改我的密碼</button><span class="grow"></span><button class="btn sm danger" onclick="App.logout()">登出</button></div>
+        <p class="tiny">忘記密碼：到 Apps Script 開啟 resetParentPin，把名字改成要重設的家長後執行，該家長下次登入時重新設定。</p></div></details>
+      ${this.sec('members', '👨‍👩‍👧‍👦 成員')}
+      ${this.sec('acccats', '🗂 記帳分類')}
+      ${this.sec('budgets', '🎯 預算')}
+      ${this.sec('recurring', '🔁 固定收支')}
+      ${this.sec('rules', '⭐ 加扣分規則')}
+      ${this.sec('accounts', '💳 支付方式')}
+      ${this.sec('keywords', '🔤 LINE 記帳關鍵字')}
+      ${this.sec('othercats', '🏷 加扣分 / 提醒分類')}
+      ${this.sec('system', '🛠 系統設定')}
+      <details class="sec"><summary>❓ 使用說明</summary><div class="body">
+        <p class="small"><b>LINE 記帳</b>（第一個字詞是品項，其餘文字是說明；也可以換行寫明細）</p><pre class="help">品項 金額 [說明] [付款來源] [日期] [給誰]
+午餐 120
+全聯 1280 公基金 買菜和衛生紙
+鋼琴課 2400 給姊姊 媽
+油費 900 昨天　／　午餐 150 10/28
+Costco 2626 公基金
+蜂蜜柳丁醋 339
+牛乳 255　　　　　（第二行起都是說明）
++ 獎金 30000（收入）
+保費 8000 固定（固定支出；沒寫 = 變動）
+存公基金 5000（也可寫：轉公基金 5000 媽）
+姊姊 +5 整理房間（加扣分；小朋友在網頁確認後生效）
+查詢：本月、公基金　　取消：撤銷自己 10 分鐘內最後一筆
+改分類／改付款人：修改自己最後記的那一筆</pre>
+        <p class="small"><b>LINE 提醒</b></p><pre class="help">提醒 11/5 17:30 看牙醫 @全家
+提醒 明天 下午3點 繳電話費
+提醒 11/20~11/25 繳學費（起訖日，行事曆每天顯示）
+提醒 下週一 倒垃圾 @媽媽
+提醒 每3個月 12/1 換濾心
+（第二行起是備註；「備忘 …」也可以，等同提醒）
+
+日期：今天、明天、後天、3天後、週五、下週一、11/5
+起訖：11/20~11/25、11/20到11/25、明天~週五
+時間：17:30、下午3點、3點半
+通知誰：@全家（爸媽都通知）、@媽媽；沒寫 = 只通知自己
+查看：傳「提醒」；點清單按鈕可完成、延後、取消
+提醒通知訊息下方也有「完成／延後」按鈕</pre>
+        <p class="small"><b>LINE 股利</b></p><pre class="help">股利　　　　　　　看待入帳清單（點按鈕核對）
+股利 0050　　　　 叫出這檔的確認訊息
+股利 0050 1990　　用實際金額入帳（沒有公告也可以）
+發放日當天系統會推 LINE：正確入帳／改金額／還沒入帳／不記
+選「改金額」後直接傳數字即可</pre>
+        <p class="small">股利記在「投資收益›現金股利」，搜尋、報表都可以單獨篩選。持股在「記帳 › 📈 股利 › 持股與明細」手動維護。</p>
+        <p class="small">付款來源沒寫 = 傳訊息的人；分類由「LINE 記帳關鍵字」與小類名稱自動判斷，判斷不出來時會跳出按鈕讓你選，選過的品項下次自動歸類。</p>
+        <p class="small"><b>行事曆篩選</b>：點大類名稱可一次全選／全不選，小類可複選；常用的組合可「儲存組合」，兩人手機共用。</p>
+      </div></details>
+      <p class="tiny" style="text-align:center">家庭整合系統 v2.0 · 資料版本 ${esc(b.version)}</p>`;
+    this.el.querySelectorAll('details.sec[data-sec]').forEach(d => d.addEventListener('toggle', () => { if (d.open && !d._done && this[d.dataset.sec]) { d._done = true; this[d.dataset.sec](d.querySelector('.body')); } }));
+    const pinBtn = this.el.querySelector('#setPinBtn');
+    if (pinBtn) pinBtn.onclick = () => openForm({
+      title: '修改我的密碼', submitText: '儲存',
+      fields: [{ key: 'old_pin', label: '目前的密碼', type: 'password', required: true }, { key: 'pin', label: '新密碼（4–6 位數字）', type: 'password', required: true }, { key: 'again', label: '再輸入一次', type: 'password', required: true }],
+      onSubmit: v => { if (v.pin !== v.again) { toast('兩次輸入不一樣'); throw new Error('不一致'); } return run('auth.setPin', v, '密碼已更新'); }
+    });
+  },
+  sec(key, title) { return `<details class="sec" data-sec="${key}"><summary>${title}</summary><div class="body"><div class="empty">載入中…</div></div></details>`; },
+  open(key) {
+    const tryOpen = () => { const d = this.el && this.el.querySelector(`details[data-sec="${key}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } };
+    setTimeout(tryOpen, 50);
+  },
+
+  /* ---------- 通用表格編輯器 ----------
+   * cfg: { table, rows, cols:[{key,label,type,options(row),width}], newRow(), hardDelete, rowClass(row), extraCell(row) }
+   */
+  editor(box, cfg) {
+    const rows = cfg.rows.map(r => Object.assign({}, r));
+    const render = () => {
+      box.innerHTML = `<div class="tbl-wrap${cfg.compact ? ' compact' : ''}"><table class="tbl"><thead><tr>${cfg.sortable ? '<th>順序</th>' : ''}${cfg.cols.map(c => `<th>${esc(c.label)}</th>`).join('')}${cfg.extraCell ? '<th></th>' : ''}${cfg.hardDelete ? '<th></th>' : ''}</tr></thead>
+        <tbody>${rows.map((r, i) => r._delete ? '' : `<tr data-i="${i}" class="${r._dirty ? 'dirty' : ''} ${cfg.rowClass ? cfg.rowClass(r) : ''}">${cfg.sortable ? `<td class="mv"><button data-mv="${i}" data-dir="-1" title="上移">▲</button><button data-mv="${i}" data-dir="1" title="下移">▼</button></td>` : ''}${cfg.cols.map(c => `<td style="${c.width ? 'width:' + c.width : ''}">${this.cellHtml(c, r)}</td>`).join('')}
+          ${cfg.extraCell ? `<td>${cfg.extraCell(r)}</td>` : ''}${cfg.hardDelete ? `<td><button class="iconbtn" data-del="${i}">🗑</button></td>` : ''}</tr>`).join('')}</tbody></table></div>
+        <div class="actions">${cfg.noAdd ? '<span class="left"></span>' : cfg.addButtons ? cfg.addButtons.map((a, j) => `<button class="btn sm ${j === 0 ? 'left' : ''}" data-add="${j}">${esc(a.text)}</button>`).join('') : '<button class="btn sm left" data-add="0">＋ 新增一列</button>'}
+          ${cfg.toolbar || ''}<button class="btn sm primary" data-save>儲存</button></div>${cfg.note ? `<p class="tiny">${cfg.note}</p>` : ''}`;
+      box.querySelectorAll('tr[data-i]').forEach(tr => {
+        const r = rows[Number(tr.dataset.i)];
+        tr.querySelectorAll('[data-c]').forEach(el => el.addEventListener('change', () => {
+          const c = cfg.cols.find(x => x.key === el.dataset.c);
+          r[c.key] = el.type === 'checkbox' ? el.checked : (c.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value);
+          r._dirty = true; tr.classList.add('dirty');
+          if (c.rerender) render();
+        }));
+      });
+      box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+        const i = Number(b.dataset.mv), dir = Number(b.dataset.dir);
+        const live = rows.filter(r => !r._delete);
+        const pos = live.indexOf(rows[i]), to = pos + dir;
+        if (to < 0 || to >= live.length) return;
+        [live[pos], live[to]] = [live[to], live[pos]];
+        live.forEach((r, k) => { if (Number(r.sort) !== k + 1) { r.sort = k + 1; r._dirty = true; } });
+        rows.splice(0, rows.length, ...live, ...rows.filter(r => r._delete));
+        render();
+      });
+      box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const r = rows[Number(b.dataset.del)]; if (r[cfg.pk]) { r._delete = true; r._dirty = true; } else rows.splice(Number(b.dataset.del), 1); render(); });
+      const adds = cfg.addButtons || [{ fn: () => cfg.newRow() }];
+      box.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => { const nr = await adds[Number(b.dataset.add)].fn(rows); if (nr) { nr._dirty = true; if (cfg.insertAt) rows.splice(cfg.insertAt(rows, nr), 0, nr); else rows.push(nr); } render(); });
+      box.querySelectorAll('[data-x]').forEach(b => b.onclick = () => cfg.onExtra && cfg.onExtra(b.dataset.x, b.dataset.id, rows, render));
+      box.querySelector('[data-save]').onclick = async () => {
+        const changed = rows.filter(r => r._dirty).map(r => { const o = Object.assign({}, r); delete o._dirty; return o; });
+        if (!changed.length) return toast('沒有變更');
+        const bad = cfg.validate ? cfg.validate(changed.filter(r => !r._delete)) : '';
+        if (bad) return toast(bad);
+        await run('core.save', { table: cfg.table, rows: changed }, '已儲存');
+        await App.reloadBoot();
+        if (cfg.after) cfg.after(); else this.reopen(box);
+      };
+    };
+    render();
+    return { rows, render };
+  },
+  cellHtml(c, r) {
+    const v = r[c.key];
+    if (c.type === 'checkbox') return `<input type="checkbox" data-c="${c.key}" ${v !== false && v !== '' && v !== undefined ? 'checked' : ''}>`;
+    if (c.type === 'select') {
+      const opts = typeof c.options === 'function' ? c.options(r) : c.options;
+      return `<select data-c="${c.key}">${opts.map(o => `<option value="${esc(o.value)}" ${String(o.value) === String(v == null ? '' : v) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+    }
+    if (c.type === 'readonly') return `<span class="small">${esc(typeof c.text === 'function' ? c.text(r) : v)}</span>`;
+    return `<input data-c="${c.key}" type="${c.type || 'text'}" value="${esc(v == null ? '' : (c.type === 'color' && !v ? '#999999' : v))}" ${c.placeholder ? `placeholder="${esc(c.placeholder)}"` : ''}>`;
+  },
+  reopen(box) { const d = box.closest('details'); d._done = false; const k = d.dataset.sec; this[k](box); d._done = true; },
+  nextSort(rows) { return Math.max(0, ...rows.map(r => Number(r.sort) || 0)) + 1; },
+  subCatOpts(kind, withBlank) {
+    const out = withBlank ? [{ value: '', label: '—' }] : [];
+    D.parentsOf('acc', kind).forEach(p => { const subs = D.subsOf(p.cat_id); (subs.length ? subs : [p]).forEach(c => out.push({ value: c.cat_id, label: D.catLabel(c.cat_id) })); });
+    return out;
+  },
+
+  /* ---------- 各區塊 ---------- */
+  members(box) {
+    this.editor(box, {
+      table: 'core_members', pk: 'member_id', rows: D.members(true),
+      cols: [
+        { key: 'name', label: '名稱' },
+        { key: 'role', label: '角色', type: 'select', options: [{ value: 'parent', label: '家長' }, { value: 'child', label: '小孩' }, { value: 'contact', label: '外部聯絡人' }] },
+        { key: 'color', label: '顏色', type: 'color' },
+        { key: 'email', label: 'Email', type: 'email' },
+        { key: 'active', label: '啟用', type: 'checkbox' },
+        { key: 'sort', label: '排序', type: 'number', width: '60px' }
+      ],
+      extraCell: r => r.role === 'parent' && r.member_id ? (r.line_bound ? `<span class="badge good">LINE 已綁定</span> <button class="btn sm" data-x="unbind" data-id="${esc(r.member_id)}">解除</button>` : '<span class="badge">LINE 未綁定</span>') : '',
+      onExtra: async (act, id) => { if (act === 'unbind' && await confirmBox('解除 ' + D.name(id) + ' 的 LINE 綁定？', '解除')) { await run('core.unbindLine', { member_id: id }, '已解除'); await App.reloadBoot(); this.reopen(box); } },
+      newRow: () => ({ name: '', role: 'child', color: '#888888', email: '', active: true, sort: this.nextSort(D.members(true)) }),
+      validate: rows => rows.some(r => !r.name) ? '名稱不能空白' : ''
+    });
+    box.insertAdjacentHTML('beforeend', '<p class="tiny">成員不刪除，改成「不啟用」即可隱藏，舊紀錄仍保留。LINE 綁定：家長在 LINE 傳「綁定 名稱 綁定碼」。</p>');
+  },
+
+  acccats(box) {
+    const all = D.b.categories.filter(c => c.module === 'acc');
+    const parents = all.filter(c => !c.parent_id).sort((a, b) => a.sort - b.sort);
+    const ordered = [];
+    parents.forEach(p => { ordered.push(p); all.filter(c => c.parent_id === p.cat_id).sort((a, b) => a.sort - b.sort).forEach(c => ordered.push(c)); });
+    const ed = this.editor(box, {
+      table: 'core_categories', pk: 'cat_id', rows: ordered,
+      rowClass: r => r.parent_id ? 'child' : '',
+      cols: [
+        { key: 'name', label: '名稱' },
+        { key: 'kind', label: '收支', type: 'select', options: r => r.parent_id ? [{ value: r.kind, label: r.kind === 'income' ? '（收入）' : '（支出）' }] : [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }] },
+        { key: 'color', label: '顏色', type: 'color' },
+        { key: 'active', label: '啟用', type: 'checkbox' }
+      ],
+      addButtons: [
+        { text: '＋ 大類', fn: rows => ({ module: 'acc', kind: 'expense', parent_id: '', name: '', color: '#888888', active: true, sort: this.nextSort(rows) }) },
+        { text: '＋ 小類', fn: rows => new Promise(res => actionSheet('加在哪個大類下？', rows.filter(r => !r.parent_id && r.cat_id).map(p => ({
+          text: p.name, fn: () => res({ module: 'acc', kind: p.kind, parent_id: p.cat_id, name: '', color: p.color, active: true, sort: this.nextSort(rows) })
+        })))) }
+      ],
+      insertAt: (rows, nr) => { if (!nr.parent_id) return rows.length; let i = rows.findIndex(r => r.cat_id === nr.parent_id); while (i + 1 < rows.length && rows[i + 1].parent_id === nr.parent_id) i++; return i + 1; },
+      validate: rows => rows.some(r => !r.name) ? '名稱不能空白' : ''
+    });
+    box.insertAdjacentHTML('beforeend', '<p class="tiny">分類不刪除，停用後不會出現在選單，舊紀錄照常顯示。</p>');
+    return ed;
+  },
+
+  othercats(box) {
+    const rows = D.b.categories.filter(c => c.module === 'pts' || c.module === 'memo').sort((a, b) => a.module.localeCompare(b.module) || a.sort - b.sort);
+    this.editor(box, {
+      table: 'core_categories', pk: 'cat_id', rows,
+      cols: [
+        { key: 'module', label: '用於', type: 'select', options: [{ value: 'pts', label: '加扣分' }, { value: 'memo', label: '提醒' }] },
+        { key: 'name', label: '名稱' }, { key: 'active', label: '啟用', type: 'checkbox' }
+      ],
+      newRow: () => ({ module: 'memo', kind: '', parent_id: '', name: '', active: true, sort: this.nextSort(D.b.categories) })
+    });
+  },
+
+  budgets(box) {
+    const parents = D.parentsOf('acc', 'expense');
+    const dflt = {};
+    D.b.budgets.filter(x => !x.month).forEach(x => dflt[x.cat_id] = x);
+    box.innerHTML = `<p class="tiny">每月預設上限，空白 = 不設。建議上線 2～3 個月後再用「套用建議值」（過去 3 個完整月份平均）。</p>
+      <table class="tbl"><thead><tr><th>大類</th><th>每月上限</th><th class="tiny">建議值</th></tr></thead><tbody>
+      ${parents.map(p => `<tr><td><i class="dot" style="background:${esc(p.color)}"></i> ${esc(p.name)}</td>
+        <td><input type="number" inputmode="numeric" data-cat="${p.cat_id}" value="${dflt[p.cat_id] ? dflt[p.cat_id].amount : ''}" placeholder="—"></td><td class="tiny" data-sug="${p.cat_id}"></td></tr>`).join('')}
+      </tbody></table>
+      <div class="actions"><button class="btn sm left" data-suggest>套用建議值</button><button class="btn sm primary" data-save>儲存</button></div>
+      <h2 style="margin-top:16px;font-size:14px">特殊月份（覆蓋預設）</h2><div data-ov></div>`;
+    box.querySelector('[data-suggest]').onclick = async () => {
+      const s = await run('acc.budgetSuggest', {});
+      s.forEach(x => { const td = box.querySelector(`[data-sug="${x.cat_id}"]`); const inp = box.querySelector(`[data-cat="${x.cat_id}"]`); if (td) td.textContent = x.suggest ? money(x.suggest) : '無資料'; if (inp && x.suggest) inp.value = x.suggest; });
+      toast('已填入建議值，確認後按儲存');
+    };
+    box.querySelector('[data-save]').onclick = async () => {
+      const rows = [];
+      box.querySelectorAll('[data-cat]').forEach(inp => {
+        const cur = dflt[inp.dataset.cat]; const v = inp.value.trim();
+        if (cur && !v) rows.push({ bud_id: cur.bud_id, _delete: true });
+        else if (cur && Number(v) !== Number(cur.amount)) rows.push({ bud_id: cur.bud_id, amount: Number(v) });
+        else if (!cur && v) rows.push({ month: '', cat_id: inp.dataset.cat, amount: Number(v) });
+      });
+      if (!rows.length) return toast('沒有變更');
+      await run('core.save', { table: 'acc_budgets', rows }, '已儲存'); await App.reloadBoot(); this.reopen(box);
+    };
+    this.editor(box.querySelector('[data-ov]'), {
+      table: 'acc_budgets', pk: 'bud_id', hardDelete: true, rows: D.b.budgets.filter(x => x.month),
+      cols: [
+        { key: 'month', label: '月份', placeholder: '2027-02' },
+        { key: 'cat_id', label: '大類', type: 'select', options: parents.map(p => ({ value: p.cat_id, label: p.name })) },
+        { key: 'amount', label: '上限', type: 'number' }
+      ],
+      newRow: () => ({ month: todayStr().slice(0, 7), cat_id: parents[0] && parents[0].cat_id, amount: '' }),
+      validate: rows => rows.some(r => !/^\d{4}-\d{2}$/.test(r.month)) ? '月份格式為 yyyy-MM，例如 2027-02' : '',
+      after: () => this.reopen(box)
+    });
+  },
+
+  recurring(box) {
+    this.editor(box, {
+      table: 'acc_recurring', pk: 'rr_id', rows: D.b.recurring,
+      cols: [
+        { key: 'name', label: '名稱' },
+        { key: 'type', label: '收支', type: 'select', rerender: true, options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }] },
+        { key: 'amount', label: '金額', type: 'number' },
+        { key: 'cat_id', label: '分類', type: 'select', options: r => this.subCatOpts(r.type || 'expense') },
+        { key: 'payer_id', label: '付款來源', type: 'select', options: () => D.payers().map(p => ({ value: p.id, label: p.name })) },
+        { key: 'cycle', label: '週期', type: 'select', rerender: true, options: [{ value: 'monthly', label: '每月' }, { value: 'yearly', label: '每年' }] },
+        { key: 'month', label: '月', type: 'number', width: '54px' },
+        { key: 'day', label: '日', type: 'number', width: '54px' },
+        { key: 'auto_create', label: '自動入帳', type: 'checkbox' },
+        { key: 'remind_days', label: '前幾天提醒', type: 'number', width: '64px' },
+        { key: 'active', label: '啟用', type: 'checkbox' }
+      ],
+      newRow: () => ({ name: '', type: 'expense', amount: '', cat_id: '', payer_id: 'FUND', owner_id: 'ALL', cycle: 'monthly', month: '', day: 1, auto_create: false, remind_days: 3, active: true }),
+      validate: rows => rows.some(r => !r.name || !r.amount || !r.day) ? '名稱、金額、日 不能空白' : rows.some(r => r.cycle === 'yearly' && !r.month) ? '每年的項目要填「月」' : ''
+    });
+    box.insertAdjacentHTML('beforeend', '<p class="tiny">自動入帳：到期日當天自動記一筆（例：房貸）。不自動：到期前依「前幾天提醒」用 LINE／Email 通知，記帳頁可一鍵入帳（例：保費）。</p>');
+  },
+
+  rules(box) {
+    this.editor(box, {
+      table: 'pts_rules', pk: 'rule_id', rows: D.b.rules.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)),
+      cols: [
+        { key: 'name', label: '名稱', width: '34%' }, { key: 'points', label: '點數', type: 'number', width: '64px' },
+        { key: 'cat_id', label: '分類', type: 'select', options: () => [{ value: '', label: '—' }].concat(opt(D.cats('pts'), 'cat_id', 'name')) },
+        { key: 'member_ids', label: '適用', type: 'select', options: () => [{ value: '', label: '所有小孩' }].concat(opt(D.kids(), 'member_id', 'name')) },
+        { key: 'active', label: '啟用', type: 'checkbox' }
+      ],
+      sortable: true,
+      note: '用 ▲▼ 調整順序後按「儲存」；加扣分頁會依這個順序、分「加分」「扣分」兩區顯示。點數填負數就是扣分。',
+      newRow: () => ({ name: '', points: 1, cat_id: '', member_ids: '', active: true, sort: this.nextSort(D.b.rules) }),
+      validate: rows => rows.some(r => !r.name || !Number(r.points)) ? '名稱與點數不能空白' : ''
+    });
+  },
+
+  accounts(box) {
+    this.editor(box, {
+      table: 'acc_accounts', pk: 'account_id', rows: D.b.accounts,
+      cols: [
+        { key: 'name', label: '名稱' },
+        { key: 'type', label: '類型', type: 'select', options: [{ value: 'cash', label: '現金' }, { value: 'card', label: '信用卡' }, { value: 'epay', label: '行動支付' }, { value: 'bank', label: '銀行帳戶' }] },
+        { key: 'holder_id', label: '持有人', type: 'select', options: () => [{ value: '', label: '—' }].concat(opt(D.parents(), 'member_id', 'name')) },
+        { key: 'active', label: '啟用', type: 'checkbox' }
+      ],
+      newRow: () => ({ name: '', type: 'card', holder_id: '', active: true, sort: this.nextSort(D.b.accounts) })
+    });
+  },
+
+  keywords(box) {
+    this.editor(box, {
+      table: 'acc_keywords', pk: 'kw_id', hardDelete: true, rows: D.b.keywords.slice().sort((a, b) => D.catLabel(a.cat_id).localeCompare(D.catLabel(b.cat_id))),
+      cols: [
+        { key: 'keyword', label: '品項含有' },
+        { key: 'cat_id', label: '歸到分類', type: 'select', options: () => this.subCatOpts('expense').concat(this.subCatOpts('income')) }
+      ],
+      newRow: () => ({ keyword: '', cat_id: this.subCatOpts('expense')[0].value }),
+      validate: rows => rows.some(r => !r.keyword) ? '關鍵字不能空白' : ''
+    });
+    box.insertAdjacentHTML('beforeend', '<p class="tiny">LINE 記帳時，品項含有關鍵字就自動歸類（多個命中取最長的）。小類名稱本身也會自動比對，不用另外加。在 LINE 選過分類的品項會自動加入這裡。</p>');
+  },
+
+  system(box) {
+    const notes = {};
+    const rows = Object.keys(D.b.settings).map(k => ({ key: k, value: D.b.settings[k] }));
+    this.editor(box, {
+      table: 'core_settings', pk: 'key', rows,
+      cols: [{ key: 'key', label: '項目', type: 'readonly' }, { key: 'value', label: '值' }],
+      noAdd: true
+    });
+    box.insertAdjacentHTML('beforeend', '<p class="tiny">各項目說明見試算表 core_settings 的 note 欄。改了 daily_run_hour 需在 Apps Script 重新執行 installTriggers()。</p>');
+  }
+};
+</script>
+
+  <script>
+    App.start();
+    // GitHub Pages：註冊 Service Worker，網頁本身存在手機裡，下次打開免下載
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !/script\.google(usercontent)?\.com$/.test(location.hostname)) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
