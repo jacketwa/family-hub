@@ -13,7 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="家庭">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <script src="config.js"></script>
+  <script>/* 只有放在 GitHub Pages 時才載入 config.js */ if (!/(googleusercontent|google)\.com$/.test(location.hostname)) document.write('<script src="config.js"><\/script>');</script>
   <style>
 :root {
   --bg: #f6f5f2; --card: #ffffff; --ink: #1f2328; --ink2: #5f6368; --ink3: #9aa0a6; --line: #e4e2dd;
@@ -155,8 +155,21 @@ nav.tabs button.active { color: var(--accent); font-weight: 600; }
 nav.tabs button { position: relative; }
 nav.tabs button .tabbadge { position: absolute; top: 4px; left: 50%; margin-left: 8px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--bad); color: #fff;
   font-size: 11px; line-height: 18px; padding: 0 5px; font-weight: 700; }
-body.kidmode nav.tabs button[data-view="acc"], body.kidmode nav.tabs button[data-view="memo"],
-body.kidmode nav.tabs button[data-view="report"], body.kidmode nav.tabs button[data-view="settings"] { display: none; }
+body.kidmode nav.tabs button[data-view="settings"] { display: none; }
+/* v2.2 功能頁（方格＋小圖示） */
+.backbtn { font-size: 30px; line-height: 1; margin-right: 2px; padding: 0 6px 4px 0; }
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (min-width: 600px) { .apps { grid-template-columns: repeat(5, 1fr); } }
+.app { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 6px 12px; text-align: center; cursor: pointer; }
+.app:active { transform: scale(.97); }
+.app .ico { width: 54px; height: 54px; border-radius: 15px; margin: 0 auto 8px; display: flex; align-items: center; justify-content: center; font-size: 28px; background: var(--c, #e6eef8); }
+.app .nm { font-size: 14px; font-weight: 600; }
+.app .sub { font-size: 11px; color: var(--ink3); margin-top: 2px; }
+.app .tabbadge { position: absolute; top: 8px; right: 10px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 12px; line-height: 20px; padding: 0 6px; font-weight: 700; }
+.klbal { text-align: center; padding: 18px 10px; }
+.klbal .v { font-size: 38px; font-weight: 800; }
+.klbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.klbtns .btn { padding: 14px; font-size: 17px; font-weight: 700; }
 .pend { border-left: 4px solid var(--warn); }
 .pend-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .pend-item:last-child { border-bottom: 0; }
@@ -201,6 +214,7 @@ pre.help { white-space: pre-wrap; background: #f4f3ef; border-radius: 10px; padd
 </head>
 <body>
   <header class="topbar">
+    <button class="iconbtn backbtn" id="backBtn" onclick="App.show('apps')" style="display:none" aria-label="回功能">‹</button>
     <h1 id="viewTitle">行事曆</h1>
     <button class="me-chip" id="meChip" onclick="App.pickMe()">選擇身分</button>
   </header>
@@ -212,16 +226,15 @@ pre.help { white-space: pre-wrap; background: #f4f3ef; border-radius: 10px; padd
     <section class="view" id="view-memo"></section>
     <section class="view" id="view-report"></section>
     <section class="view" id="view-settings"></section>
+    <section class="view" id="view-apps"></section>
+    <section class="view" id="view-kl"></section>
   </main>
 
   <button class="fab" id="fab" aria-label="新增" onclick="App.quickAdd()">＋</button>
 
   <nav class="tabs" id="tabs">
     <button data-view="calendar"><span class="ic">📅</span>行事曆</button>
-    <button data-view="points"><span class="ic">⭐</span>加扣分</button>
-    <button data-view="acc"><span class="ic">💰</span>記帳</button>
-    <button data-view="memo"><span class="ic">🔔</span>提醒</button>
-    <button data-view="report"><span class="ic">📊</span>報表</button>
+    <button data-view="apps"><span class="ic">🧩</span>功能</button>
     <button data-view="settings"><span class="ic">⚙️</span>設定</button>
   </nav>
 
@@ -466,7 +479,23 @@ const CalCache = {
 /* ---------- App ---------- */
 const App = {
   boot: null, me: null, view: 'calendar', dirty: {},
-  TITLES: { calendar: '行事曆', points: '加扣分', acc: '記帳', memo: '提醒', report: '報表', settings: '設定' },
+  TITLES: { calendar: '行事曆', points: '加扣分', acc: '記帳', memo: '提醒', report: '報表', settings: '設定', apps: '功能', kl: '小朋友記帳' },
+  /** 功能頁的方格；之後新增功能都加在這裡（kid: true = 小朋友也看得到） */
+  APPS: [
+    { view: 'points', icon: '⭐', name: '加扣分', c: '#fff3d6', kid: true },
+    { view: 'kl', icon: '🐷', name: '小朋友記帳', kidName: '我的零用錢', c: '#fde4ec', kid: true },
+    { view: 'acc', icon: '💰', name: '記帳', c: '#e3f2ea' },
+    { view: 'memo', icon: '🔔', name: '提醒', c: '#fff0e0' },
+    { view: 'report', icon: '📊', name: '報表', c: '#e6eef8' },
+    { icon: '📈', name: '股利', c: '#e0f1f4', fn: () => Views.acc.invSheet() }
+  ],
+  /** 方格上的紅色數字 */
+  appBadge(view) {
+    const b = App.boot || {}, pp = b.ptsPending || {};
+    if (view === 'points') return App.isKid() ? ((pp.kids || {})[App.me] || {}).need || 0 : pp.parent || 0;
+    if (view === 'kl') return App.isKid() ? 0 : b.klPending || 0;
+    return 0;
+  },
 
   /**
    * 啟動加速：
@@ -496,7 +525,7 @@ const App = {
     App.started = true;
     document.body.classList.toggle('kidmode', App.isKid());
     App.renderMe();
-    App.show(LS.get('view', App.isKid() ? 'points' : 'calendar'));
+    App.show(LS.get('view', App.isKid() ? 'apps' : 'calendar'));
   },
   isKid() { return !!App.role && App.role !== 'parent'; },
   applyInit(r) {
@@ -541,12 +570,12 @@ const App = {
   renderMe() {
     document.getElementById('meChip').textContent = App.me && App.boot ? '👤 ' + D.name(App.me) : '登入';
     // 加扣分頁籤的待處理數字：家長 = 要覆核的；小孩 = 要自己確認的
-    const pp = (App.boot && App.boot.ptsPending) || {};
-    const n = App.isKid() ? ((pp.kids || {})[App.me] || {}).need || 0 : pp.parent || 0;
-    const tab = document.querySelector('#tabs button[data-view="points"]');
+    const n = App.APPS.reduce((t, a) => t + (a.view ? App.appBadge(a.view) : 0), 0);
+    const tab = document.querySelector('#tabs button[data-view="apps"]');
     let b = tab.querySelector('.tabbadge');
     if (n && !b) { b = document.createElement('span'); b.className = 'tabbadge'; tab.appendChild(b); }
     if (b) { if (n) b.textContent = n; else b.remove(); }
+    if (Views.apps._inited) Views.apps.refresh();
   },
 
   /* ---------- 登入（v2.0） ---------- */
@@ -596,7 +625,7 @@ const App = {
     if (!d.token) return;
     LS.set('token', d.token); LS.set('me', d.member.member_id); LS.set('role', d.member.role);
     LS.set('boot_cache', null); LS.set('cal_cache', {}); CalCache.mem = null;
-    LS.set('view', d.member.role === 'parent' ? 'calendar' : 'points');
+    LS.set('view', d.member.role === 'parent' ? 'calendar' : 'apps');
     toast('歡迎，' + d.member.name);
     App.restart();
   },
@@ -626,12 +655,14 @@ const App = {
 
   show(name) {
     if (!Views[name]) name = 'calendar';
-    if (App.isKid() && ['calendar', 'points'].indexOf(name) < 0) name = 'points';
+    if (App.isKid() && ['calendar', 'apps', 'points', 'kl'].indexOf(name) < 0) name = 'apps';
     App.view = name; LS.set('view', name);
+    const inApp = ['calendar', 'apps', 'settings'].indexOf(name) < 0; // 從功能頁進去的頁面
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
-    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
-    document.getElementById('viewTitle').textContent = App.TITLES[name];
-    document.getElementById('fab').style.display = name === 'settings' || name === 'report' ? 'none' : '';
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === (inApp ? 'apps' : name)));
+    document.getElementById('viewTitle').textContent = name === 'kl' && App.isKid() ? '我的零用錢' : App.TITLES[name];
+    document.getElementById('backBtn').style.display = inApp ? '' : 'none';
+    document.getElementById('fab').style.display = ['settings', 'report', 'apps'].indexOf(name) >= 0 ? 'none' : '';
     const v = Views[name];
     if (!v._inited) { v._inited = true; v.init(document.getElementById('view-' + name)); App.dirty[name] = false; }
     else if (App.dirty[name]) { App.dirty[name] = false; v.refresh(); }
@@ -640,12 +671,13 @@ const App = {
   changed(action) {
     App.ver = null; // 資料已變，下次讀行事曆一律向伺服器確認
     Object.keys(Views).forEach(k => { if (Views[k]._inited) App.dirty[k] = true; });
-    if (/^(core\.|inv\.confirm|inv\.reopen|inv\.save|pts\.)/.test(action)) App.reloadBoot();
+    if (/^(core\.|inv\.confirm|inv\.reopen|inv\.save|pts\.|kl\.)/.test(action)) App.reloadBoot();
     const v = Views[App.view];
     if (v && v._inited) { App.dirty[App.view] = false; v.refresh(); }
   },
   quickAdd(date) {
     date = date || (App.view === 'calendar' && Views.calendar.selected) || todayStr();
+    if (App.view === 'kl') return Views.kl.openAdd();
     if (App.isKid()) return Views.points.openRequest(null, date > todayStr() ? todayStr() : date);
     if (App.view === 'acc') return Views.acc.openForm({ date });
     if (App.view === 'points') return Views.points.openCustom();
@@ -953,6 +985,134 @@ Views.calendar = {
 /* ============================================================
  * 行為加扣分
  * ============================================================ */
+/* ============================================================
+ * 功能頁（v2.2）：方格＋小圖示，之後新增的功能都放這裡
+ * ============================================================ */
+Views.apps = {
+  init(el) { this.el = el; this.refresh(); },
+  refresh() {
+    const list = App.APPS.filter(a => !App.isKid() || a.kid);
+    this.el.innerHTML = `<div class="apps">${list.map((a, i) => {
+      const n = a.view ? App.appBadge(a.view) : 0;
+      return `<div class="app" data-i="${i}" style="--c:${a.c}">${n ? `<span class="tabbadge">${n}</span>` : ''}
+        <div class="ico">${a.icon}</div><div class="nm">${esc(App.isKid() && a.kidName ? a.kidName : a.name)}</div></div>`;
+    }).join('')}</div>`;
+    this.el.querySelectorAll('[data-i]').forEach(d => d.onclick = () => { const a = list[Number(d.dataset.i)]; if (a.fn) a.fn(); else App.show(a.view); });
+  }
+};
+
+/* ============================================================
+ * 小朋友記帳（v2.2）：小朋友記自己的收支 → 家長審核；家長替小朋友記直接入帳
+ * 與全家記帳、加扣分完全分開
+ * ============================================================ */
+Views.kl = {
+  kid: '', month: '',
+  init(el) { this.el = el; this.month = todayStr().slice(0, 7); this.refresh(); },
+  items(type) {
+    const k = type === 'income' ? 'kl_items_income' : 'kl_items_expense';
+    const dflt = type === 'income' ? '零用錢,紅包,獎勵,存款利息,其他' : '零食,飲料,文具,玩具,書,存起來,其他';
+    return String(D.setting(k, dflt)).split(',').map(x => x.trim()).filter(Boolean).map(x => ({ value: x, label: x }));
+  },
+  async refresh() {
+    let d;
+    try { d = await api('kl.list', { member_id: this.kid, month: this.month }); } catch (e) { return toast('⚠ ' + e.message); }
+    this.d = d; this.kid = d.member_id;
+    const kidMode = App.isKid();
+    const amt = r => `<b class="num ${r.type === 'income' ? 'pos' : 'neg'}" style="${r.status === 'rejected' ? 'text-decoration:line-through;opacity:.5' : ''}">${r.type === 'income' ? '+' : '−'}${money(r.amount)}</b>`;
+    const st = r => r.status === 'wait_parent' ? '<span class="badge warn">待審核</span>' : r.status === 'rejected' ? '<span class="badge">已退回</span>' : '';
+    const li = r => `<li class="tap" data-kl="${esc(r.kl_id)}" style="${r.status === 'rejected' ? 'opacity:.6' : ''}">
+      <span class="grow"><div>${esc(r.item)} ${st(r)}</div>
+        <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）${r.note ? ' · ' + esc(r.note) : ''}${r.orig_amount ? ' · 原 ' + money(r.orig_amount) : ''}${r.review_note ? ' · 💬 ' + esc(r.review_note) : ''}</div></span>${amt(r)}</li>`;
+    const ym = this.month, idx = d.months.indexOf(ym);
+    let h = '';
+    if (!kidMode) {
+      h += `<div class="seg" style="margin-bottom:12px;width:100%">${d.kids.map(k => `<button data-kid="${k.member_id}" class="${k.member_id === d.member_id ? 'on' : ''}" style="flex:1">${esc(k.name)} ${money(k.balance)}${k.pending ? ' 🔴' : ''}</button>`).join('')}</div>`;
+      if (d.allPending.length) h += `<div class="card pend"><h2>🔔 待審核（${d.allPending.length}）</h2>${d.allPending.map(r => `
+        <div class="pend-item"><div><i class="dot" style="background:${esc(D.color(r.member_id))}"></i> <b>${esc(r.name)}</b> ${r.type === 'income' ? '收入' : '支出'} ${amt(r)} ${esc(r.item)}</div>
+          <div class="tiny">${mmdd(r.date)}（${weekday(r.date)}）${r.note ? ' · ' + esc(r.note) : ''}</div>
+          <div class="acts"><button class="btn primary" data-ap="${r.kl_id}">✅ 核准</button><button class="btn" data-ae="${r.kl_id}">改金額核准</button><button class="btn" data-rj="${r.kl_id}">退回</button></div></div>`).join('')}</div>`;
+    }
+    h += `<div class="card klbal"><div class="muted">${kidMode ? '我' : esc(d.name)}的零用錢</div><div class="v num ${d.balance < 0 ? 'neg' : ''}">${money(d.balance)}</div>
+      ${d.pending.length ? `<div class="tiny">另有 ${d.pending.length} 筆等爸媽審核</div>` : ''}
+      <div class="klbtns"><button class="btn" data-add="income" style="color:var(--good)">＋ 收入</button><button class="btn" data-add="expense" style="color:var(--bad)">－ 支出</button></div>
+      ${kidMode ? '<div class="tiny">記好後要等爸爸媽媽審核才會算進去</div>' : '<div class="tiny">家長幫忙記的直接入帳</div>'}</div>`;
+    if (kidMode && d.pending.length) h += `<div class="card"><h2>⏳ 等爸媽審核（${d.pending.length}）</h2><ul class="list">${d.pending.map(r => `
+      <li><span class="grow"><div>${esc(r.item)} ${amt(r)}</div><div class="tiny">${mmdd(r.date)}${r.note ? ' · ' + esc(r.note) : ''}</div></span><button class="btn sm" data-wd="${r.kl_id}">撤回</button></li>`).join('')}</ul></div>`;
+    h += `<div class="card"><h2><button class="iconbtn" data-m="-1" ${idx < d.months.length - 1 || (idx < 0 && d.months.some(m => m < ym)) ? '' : 'disabled'}>‹</button>
+        <span style="flex:1;text-align:center">${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5))} 月</span>
+        <button class="iconbtn" data-m="1" ${ym < todayStr().slice(0, 7) ? '' : 'disabled'}>›</button></h2>
+      <div class="row small" style="justify-content:center;gap:18px;margin-bottom:6px"><span>收入 <b class="num pos">${money(d.income)}</b></span><span>支出 <b class="num neg">${money(d.expense)}</b></span></div>
+      <ul class="list">${d.records.map(li).join('') || '<li class="empty">這個月還沒有紀錄</li>'}</ul></div>`;
+    this.el.innerHTML = h;
+    const $ = q => this.el.querySelectorAll(q);
+    $('[data-kid]').forEach(b => b.onclick = () => { this.kid = b.dataset.kid; this.refresh(); });
+    $('[data-add]').forEach(b => b.onclick = () => this.openAdd(b.dataset.add));
+    $('[data-m]').forEach(b => b.onclick = () => {
+      const p = ym.split('-').map(Number); const t = new Date(Date.UTC(p[0], p[1] - 1 + Number(b.dataset.m), 1));
+      this.month = t.getUTCFullYear() + '-' + ('0' + (t.getUTCMonth() + 1)).slice(-2); this.refresh();
+    });
+    $('[data-wd]').forEach(b => b.onclick = async () => { if (await confirmBox('撤回這筆？', '撤回')) run('kl.withdraw', { kl_id: b.dataset.wd }, '已撤回'); });
+    const pend = id => (d.allPending || []).find(r => r.kl_id === id);
+    $('[data-ap]').forEach(b => b.onclick = () => run('kl.review', { kl_id: b.dataset.ap, act: 'approve' }, '已核准'));
+    $('[data-ae]').forEach(b => b.onclick = () => { const r = pend(b.dataset.ae); openForm({
+      title: '改金額核准：' + r.name + ' ' + r.item, submitText: '核准', values: { amount: r.amount, note: '' },
+      fields: [{ key: 'amount', label: '金額', type: 'number', big: true, required: true }, { key: 'note', label: '跟小朋友說明（選填）', type: 'text' }],
+      onSubmit: v => run('kl.review', Object.assign({ kl_id: r.kl_id, act: 'approve' }, v), '已核准') }); });
+    $('[data-rj]').forEach(b => b.onclick = () => { const r = pend(b.dataset.rj); openForm({
+      title: '退回：' + r.name + ' ' + r.item + ' ' + money(r.amount), submitText: '退回', values: { note: '' },
+      fields: [{ key: 'note', label: '原因（小朋友看得到）', type: 'text', placeholder: '例：這筆是爸爸付的' }],
+      onSubmit: v => run('kl.review', Object.assign({ kl_id: r.kl_id, act: 'reject' }, v), '已退回') }); });
+    $('[data-kl]').forEach(li => li.onclick = () => this.recordActions(d.records.find(r => r.kl_id === li.dataset.kl)));
+  },
+  openAdd(type) {
+    const kidMode = App.isKid();
+    openForm({
+      title: kidMode ? '記一筆' : '幫 ' + D.name(this.kid) + ' 記一筆', submitText: kidMode ? '送出（等爸媽審核）' : '儲存',
+      values: { type: type || 'expense', amount: '', item: '', note: '', date: todayStr() },
+      fields: [
+        { key: 'type', type: 'seg', options: [{ value: 'expense', label: '－ 支出' }, { value: 'income', label: '＋ 收入' }] },
+        { key: 'amount', label: '金額', type: 'number', big: true, required: true },
+        { key: 'item', label: '項目', type: 'chips', rerender: 'type', options: v => this.items(v.type), required: true },
+        { key: 'note', label: '說明（選「其他」時必填）', type: 'text', placeholder: '例：買鉛筆盒' },
+        { key: 'date', label: '日期', type: 'date' }
+      ],
+      onSubmit: v => {
+        if (v.item === '其他' && !String(v.note || '').trim()) { toast('選「其他」請寫說明'); throw new Error('說明'); }
+        if (v.date > todayStr()) { toast('不能選未來的日期'); throw new Error('日期'); }
+        const item = v.item === '其他' ? String(v.note).trim().slice(0, 40) : v.item;
+        const note = v.item === '其他' ? '' : v.note;
+        return run('kl.add', { member_id: this.kid, type: v.type, amount: v.amount, item, note, date: v.date }, kidMode ? '已送出，等爸媽審核' : '已記錄');
+      }
+    });
+  },
+  recordActions(r) {
+    if (!r) return;
+    const head = (r.type === 'income' ? '收入 ' : '支出 ') + money(r.amount) + ' ' + r.item + '（' + mmdd(r.date) + '）';
+    if (App.isKid()) {
+      if (r.status === 'wait_parent') return actionSheet(head, [{ text: '↩ 撤回', cls: 'danger', fn: () => run('kl.withdraw', { kl_id: r.kl_id }, '已撤回') }]);
+      return toast(head + (r.status === 'rejected' ? '（已退回' + (r.review_note ? '：' + r.review_note : '') + '）' : ''));
+    }
+    const opts = [];
+    if (r.status === 'wait_parent') {
+      opts.push({ text: '✅ 核准', cls: 'primary', fn: () => run('kl.review', { kl_id: r.kl_id, act: 'approve' }, '已核准') });
+      opts.push({ text: '退回', fn: () => run('kl.review', { kl_id: r.kl_id, act: 'reject' }, '已退回') });
+    } else {
+      opts.push({ text: '✏️ 修改', fn: () => openForm({
+        title: '修改', values: { type: r.type, amount: r.amount, item: r.item, note: r.note, date: r.date },
+        fields: [
+          { key: 'type', type: 'seg', options: [{ value: 'expense', label: '－ 支出' }, { value: 'income', label: '＋ 收入' }] },
+          { key: 'amount', label: '金額', type: 'number', big: true, required: true },
+          { key: 'item', label: '項目', type: 'text', required: true, suggest: () => this.items('income').concat(this.items('expense')).map(o => o.value) },
+          { key: 'note', label: '說明', type: 'text' }, { key: 'date', label: '日期', type: 'date' }
+        ],
+        onSubmit: v => run('kl.update', Object.assign({ kl_id: r.kl_id }, v), '已更新')
+      }) });
+    }
+    opts.push({ text: '🗑 刪除', cls: 'danger', fn: async () => { if (await confirmBox('刪除這筆？', '刪除')) run('kl.delete', { kl_id: r.kl_id }, '已刪除'); } });
+    actionSheet(head, opts);
+  }
+};
+
 Views.points = {
   sel: [],
   init(el) {
@@ -1816,7 +1976,7 @@ Costco 2626 公基金
         <p class="small">付款來源沒寫 = 傳訊息的人；分類由「LINE 記帳關鍵字」與小類名稱自動判斷，判斷不出來時會跳出按鈕讓你選，選過的品項下次自動歸類。</p>
         <p class="small"><b>行事曆篩選</b>：點大類名稱可一次全選／全不選，小類可複選；常用的組合可「儲存組合」，兩人手機共用。</p>
       </div></details>
-      <p class="tiny" style="text-align:center">家庭整合系統 v2.0 · 資料版本 ${esc(b.version)}</p>`;
+      <p class="tiny" style="text-align:center">家庭整合系統 v2.2 · 資料版本 ${esc(b.version)}</p>`;
     this.el.querySelectorAll('details.sec[data-sec]').forEach(d => d.addEventListener('toggle', () => { if (d.open && !d._done && this[d.dataset.sec]) { d._done = true; this[d.dataset.sec](d.querySelector('.body')); } }));
     const pinBtn = this.el.querySelector('#setPinBtn');
     if (pinBtn) pinBtn.onclick = () => openForm({
