@@ -1484,7 +1484,7 @@ Views.acc = {
     const amt = e.status === 'confirmed' ? (Number(e.actual) || e.est_net) : e.est_net;
     return `<li class="tap" data-ev="${esc(e.ev_id)}"><i class="dot" style="background:${esc(D.invColor(e.code))}"></i>
       <div class="grow"><div>${esc(e.code)} ${esc(e.name)} ${st}</div>
-        <div class="tiny">除息 ${mmdd(e.ex_date)} · 發放 ${mmdd(e.pay_date)}${e.pay_est && e.status !== 'confirmed' ? '（估）' : ''} · ${Number(e.shares || 0).toLocaleString()} 股 × ${e.cash_per_share}</div></div>
+        <div class="tiny">除息 ${mmdd(e.ex_date)} · 發放 ${mmdd(e.pay_date)}${e.status === 'confirmed' ? '' : e.pay_est ? '<span style="color:var(--warn,#b7791f)">（估）</span>' : '✓'} · ${Number(e.shares || 0).toLocaleString()} 股 × ${e.cash_per_share}</div></div>
       <b class="num ${e.status === 'skipped' ? '' : 'pos'}">${e.status === 'confirmed' ? '' : '≈'}${money(amt)}</b></li>`;
   },
   async invEvent(id) {
@@ -1492,7 +1492,7 @@ Views.acc = {
     const e = o.open.concat(o.done).find(x => x.ev_id === id);
     if (!e) return toast('找不到這筆股利');
     const open = e.status === 'upcoming' || e.status === 'awaiting';
-    const info = `${e.code} ${e.name}\n除息 ${e.ex_date} · 發放 ${e.pay_date}${e.pay_est ? '（預估）' : ''}\n${Number(e.shares || 0).toLocaleString()} 股 × 每股 ${e.cash_per_share} = ${money(e.est_gross)}\n補充保費 ${money(e.est_nhi)} · 匯費 ${money(e.est_fee)}\n預估入帳 ${money(e.est_net)}` +
+    const info = `${e.code} ${e.name}\n除息 ${e.ex_date} · 發放 ${e.pay_date}${e.pay_est ? '（預估，尚未查到公告）' : '（' + ((o.paySrcLabel || {})[e.pay_src] || '已確認') + '）'}\n${Number(e.shares || 0).toLocaleString()} 股 × 每股 ${e.cash_per_share} = ${money(e.est_gross)}\n補充保費 ${money(e.est_nhi)} · 匯費 ${money(e.est_fee)}\n預估入帳 ${money(e.est_net)}` +
       (e.status === 'confirmed' ? `\n實際入帳 ${money(e.actual || e.est_net)}` : '') + (e.note ? '\n' + e.note : '');
     const s = openSheet(`<h3><span class="sp">📈 ${esc(e.code)} 股利</span><button class="iconbtn" data-close>✕</button></h3>
       <div class="small" style="white-space:pre-line;line-height:1.7;margin-bottom:12px">${esc(info)}</div><div class="list-actions"></div>`);
@@ -1509,7 +1509,7 @@ Views.acc = {
       btn('📝 修改發放日／每股金額／股數', '', () => openForm({
         title: '修改 ' + e.code + ' 股利', values: { pay_date: e.pay_date, cash_per_share: e.cash_per_share, shares: e.shares, note: e.note },
         fields: [
-          { key: 'pay_date', label: '發放日', type: 'date', help: '公告沒有發放日，預設是除息日後 ' + D.setting('inv_pay_lag_days', 21) + ' 天；確定日期後改這裡，當天會推 LINE 請你核對' },
+          { key: 'pay_date', label: '發放日', type: 'date', help: '系統每天會自動查公告的發放日；查不到時才需要手動改。改了之後以你填的為準，當天會推 LINE 請你核對' },
           { key: 'cash_per_share', label: '每股現金股利', type: 'number', step: '0.0001' },
           { key: 'shares', label: '除息日持股（股）', type: 'number' },
           { key: 'note', label: '備註', type: 'text' }
@@ -1593,8 +1593,8 @@ Views.acc = {
       <h2 style="font-size:14px;margin-top:16px">${o.year} 年已入帳 <span class="num pos">${money(o.total)}</span></h2>
       <div class="small">${o.byCode.map(x => `<span style="white-space:nowrap;margin-right:12px"><i class="dot" style="background:${D.invColor(x.code)}"></i> ${esc(x.code)} <b class="num">${money(x.amount)}</b></span>`).join('') || '<span class="tiny">尚無</span>'}</div>
       <ul class="list" data-done style="margin-top:6px"></ul>
-      <div class="actions"><span class="tiny left">公告更新：${esc(o.lastFetch || '尚未抓取')}</span><button class="btn sm" data-fetch>立即抓公告</button></div>
-      <p class="tiny">資料來源：證交所、櫃買中心除權除息預告（含 ETF）。公告沒有發放日，預估為除息日後 ${esc(D.setting('inv_pay_lag_days', 21))} 天，可逐筆修改。補充保費：單筆 ≥ ${money(D.setting('inv_nhi_threshold', 20000))} 扣 ${(Number(D.setting('inv_nhi_rate', 0.0211)) * 100).toFixed(2)}%。</p>`;
+      <div class="actions"><span class="tiny left">公告更新：${esc(o.lastFetch || '尚未抓取')}<br>發放日查核：${esc(o.lastPayCheck || '尚未查核')}</span><button class="btn sm" data-fetch>立即抓公告</button></div>
+      <p class="tiny">資料來源：證交所、櫃買中心除權除息預告（含 ETF）。發放日每天自動查證交所／櫃買中心的除權息公告與 ETF 收益分配公告，查到就改成正式日期（✓）；查不到前先以除息日後 ${esc(D.setting('inv_pay_lag_days', 21))} 天預估（估），預估日期不會每天推 LINE，只在預估日過後提醒一次。也可逐筆手動修改。補充保費：單筆 ≥ ${money(D.setting('inv_nhi_threshold', 20000))} 扣 ${(Number(D.setting('inv_nhi_rate', 0.0211)) * 100).toFixed(2)}%。</p>`;
     wrap.querySelector('[data-close]').onclick = s.close;
     Views.settings.editor(wrap.querySelector('[data-hold]'), {
       table: 'inv_holdings', pk: 'hold_id', rows: D.holdings(true), compact: true, hardDelete: true,
@@ -1615,7 +1615,7 @@ Views.acc = {
     wrap.querySelectorAll('[data-ev]').forEach(li => li.onclick = () => { s.close(); this.invEvent(li.dataset.ev); });
     wrap.querySelector('[data-fetch]').onclick = async () => {
       const r = await run('inv.fetch', {});
-      toast(`公告 ${r.fetched} 筆，新增 ${r.created}、更新 ${r.updated}` + (r.errors.length ? '\n⚠ ' + r.errors.join('；') : ''), 4000);
+      toast(`公告 ${r.fetched} 筆，新增 ${r.created}、更新 ${r.updated}` + (r.pay ? `；發放日新確認 ${r.pay.resolved}、仍預估 ${r.pay.pending}` : '') + (r.errors.length ? '\n⚠ ' + r.errors.join('；') : ''), 4000);
       s.close(); this.invSheet();
     };
     wrap.querySelector('[data-add]').onclick = () => { s.close(); openForm({
@@ -1976,7 +1976,7 @@ Costco 2626 公基金
         <p class="small">付款來源沒寫 = 傳訊息的人；分類由「LINE 記帳關鍵字」與小類名稱自動判斷，判斷不出來時會跳出按鈕讓你選，選過的品項下次自動歸類。</p>
         <p class="small"><b>行事曆篩選</b>：點大類名稱可一次全選／全不選，小類可複選；常用的組合可「儲存組合」，兩人手機共用。</p>
       </div></details>
-      <p class="tiny" style="text-align:center">家庭整合系統 v2.2 · 資料版本 ${esc(b.version)}</p>`;
+      <p class="tiny" style="text-align:center">家庭整合系統 v2.3 · 資料版本 ${esc(b.version)}</p>`;
     this.el.querySelectorAll('details.sec[data-sec]').forEach(d => d.addEventListener('toggle', () => { if (d.open && !d._done && this[d.dataset.sec]) { d._done = true; this[d.dataset.sec](d.querySelector('.body')); } }));
     const pinBtn = this.el.querySelector('#setPinBtn');
     if (pinBtn) pinBtn.onclick = () => openForm({
