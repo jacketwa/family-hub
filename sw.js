@@ -1,5 +1,5 @@
 /* 網頁本身存在手機裡（先顯示舊的，背景下載新的；下次打開就是新版）。資料一律即時向 Apps Script 要，不經過這裡 */
-const CACHE = 'fh-shell-v2.3';
+const CACHE = 'fh-shell-v2.3c';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -335,6 +335,7 @@ const D = {
   setting(k, d) { const v = D.b.settings[k]; return v === undefined || v === '' ? d : v; },
   holdings(all) { return (D.b.holdings || []).filter(h => all || h.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
   INV_COLOR: '#1f7a8c',
+  KL_COLOR: '#0f9d8a',
   INV_COLORS: ['#1f7a8c', '#6a4c93', '#b5651d', '#3d7d3a', '#a23b72', '#4361ee', '#8d6e63', '#d1495b'],
   invColor(code) { const i = D.holdings(true).findIndex(h => h.code === code); return D.INV_COLORS[(i < 0 ? 0 : i) % D.INV_COLORS.length]; }
 };
@@ -705,7 +706,9 @@ Views.calendar = {
     this.selected = todayStr();
     this.mode = LS.get('cal_mode', window.innerWidth < 600 ? 'month' : 'month');
     this.level = LS.get('cal_level', 'sum');
-    this.off = new Set(LS.get('cal_off', []));
+    // v2.3 每次開啟預設只顯示「提醒」，其他項目關閉（可再點選開啟，本次使用期間有效）；小朋友維持全部顯示
+    this.dflt = !App.isKid(); // 使用者動過篩選或套用常用組合後才停止套用預設
+    this.off = new Set(App.isKid() ? LS.get('cal_off', []) : []);
     el.innerHTML = `
       <div class="card">
         <div class="filters" id="calFilters"></div>
@@ -743,11 +746,11 @@ Views.calendar = {
   refresh() { this.load(); },
 
   groups() {
-    if (App.isKid()) return [{ key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name, color: k.color })) }];
+    if (App.isKid()) return [{ key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name + ' 分數', color: k.color })).concat([{ id: 'kl', name: '零用錢', color: D.KL_COLOR }]) }];
     return [
       { key: 'event', name: '事件', subs: [{ id: 'memo_reminder', name: '提醒', color: '#d08a00' }] },
       { key: 'acc', name: '記帳', subs: D.payers().concat(D.holdings(true).length ? [{ id: 'inv', name: '投資', color: D.INV_COLOR }] : []) },
-      { key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name, color: k.color })) },
+      { key: 'kids', name: '小朋友', subs: D.kids().map(k => ({ id: k.member_id, name: k.name + ' 分數', color: k.color })).concat(D.kids().length ? [{ id: 'kl', name: '零用錢', color: D.KL_COLOR }] : []) },
     ].filter(g => g.subs.length);
   },
 
@@ -800,6 +803,7 @@ Views.calendar = {
 
   /* ---------- 篩選 ---------- */
   drawFilters() {
+    if (this.dflt) this.off = new Set(this.allKeys().filter(k => k !== 'event:memo_reminder'));
     const box = this.el.querySelector('#calFilters');
     box.innerHTML = this.groups().map(g => {
       const keys = g.subs.map(s => g.key + ':' + s.id);
@@ -825,7 +829,7 @@ Views.calendar = {
     this.el.querySelectorAll('#calLevel button').forEach(b => b.classList.toggle('on', b.dataset.v === this.level));
     this.el.querySelectorAll('#calMode button').forEach(b => b.classList.toggle('on', b.dataset.v === this.mode));
   },
-  saveOff() { LS.set('cal_off', Array.from(this.off)); },
+  saveOff() { this.dflt = false; LS.set('cal_off', Array.from(this.off)); },
   allKeys() { return this.groups().flatMap(g => g.subs.map(s => g.key + ':' + s.id)); },
   applyView(id) {
     if (id === '__del') {
@@ -860,6 +864,7 @@ Views.calendar = {
   color(e) {
     if (e.group === 'event') return e.sub === 'memo_note' ? (e.status === 'done' ? '#2e9b6a' : '#6c7a89') : ({ overdue: '#c4443a', done: '#2e9b6a' }[e.status] || '#d08a00');
     if (e.sub === 'inv') return D.INV_COLOR;
+    if (e.sub === 'kl') return D.color((e.ref || {}).member_id);
     return D.color(e.sub);
   },
   byDate(evts) { const m = {}; evts.forEach(e => (m[e.date] = m[e.date] || []).push(e)); return m; },
@@ -887,6 +892,7 @@ Views.calendar = {
     if (window.innerWidth > 600) return e.title;
     if (e.inv_kind === 'pay') return String(e.title).split(' ')[0] + ' ' + (String(e.title).match(/≈\$?([\d,]+)/) || ['', ''])[1];
     if (e.inv_kind === 'ex') return String(e.title).split(' ')[0] + ' 除息';
+    if (e.sub === 'kl') { const t = String(e.title).replace(/\$/g, '').replace(/（待審核）$/, ''); const m = t.match(/^(⏳ )?(\S+) (.*)$/); return m ? (m[1] ? '⏳' : '') + m[2].charAt(0) + ' ' + m[3] : t; }
     let t = String(e.title).replace(/^\d{1,2}:\d{2} /, '').replace(/（至 [^）]+）$/, '').replace(/（預估發放）|（待入帳）/, '');
     const hg = /^⏳ /.test(t) ? '⏳' : '';
     if (hg) t = t.replace(/^⏳ /, '').replace(/（[^）]+）$/, '');
@@ -927,7 +933,7 @@ Views.calendar = {
 
   evtHtml(e) {
     const amt = e.amount === undefined || e.amount === '' || e.group === 'event' ? '' :
-      `<span class="num ${e.amount < 0 ? 'neg' : 'pos'} small">${e.group === 'acc' ? money(e.amount) : (e.amount > 0 ? '+' : '') + e.amount}</span>`;
+      `<span class="num ${e.amount < 0 ? 'neg' : 'pos'} small">${e.group === 'acc' || e.sub === 'kl' ? money(e.amount) : (e.amount > 0 ? '+' : '') + e.amount}</span>`;
     return `<div class="evt" data-id="${esc(e.id)}"><span class="bar-c" style="--c:${this.color(e)}"></span><span class="grow">${esc(e.title)}</span>${amt}</div>`;
   },
 
@@ -936,7 +942,7 @@ Views.calendar = {
     let exp = 0, div = 0; const kids = {}; let open = 0;
     det.forEach(e => {
       if (e.group === 'acc' && e.acc_type === 'expense') exp += -e.amount;
-      if (e.group === 'kids' && e.status !== 'pending') kids[e.sub] = (kids[e.sub] || 0) + (Number(e.amount) || 0); // 待確認的不算
+      if (e.group === 'kids' && e.sub !== 'kl' && e.status !== 'pending') kids[e.sub] = (kids[e.sub] || 0) + (Number(e.amount) || 0); // 待確認的不算
       if (e.sub === 'memo_reminder' && e.status !== 'done') open++;
       if (e.group === 'acc' && e.sub === 'inv' && e.acc_type === 'income') div += Number(e.amount) || 0;
     });
@@ -970,6 +976,8 @@ Views.calendar = {
       case 'inv': return Views.acc.invEvent(ref.id);
       case 'acc-day': return this.detailSheet(e, x => x.group === 'acc' && x.sub === ref.payer_id && x.date === ref.date && x.acc_type === ref.acc_type);
       case 'pts-day': return this.detailSheet(e, x => x.group === 'kids' && x.sub === ref.member_id && x.date === ref.date);
+      case 'kl-day': return this.detailSheet(e, x => x.sub === 'kl' && (x.ref || {}).member_id === ref.member_id && x.date === ref.date);
+      case 'kl': { Views.kl.kid = ref.member_id; Views.kl.month = ref.date.slice(0, 7); const was = Views.kl._inited; App.show('kl'); if (was) Views.kl.refresh(); return; }
     }
   },
   detailSheet(e, pred) {
@@ -1007,7 +1015,7 @@ Views.apps = {
  * ============================================================ */
 Views.kl = {
   kid: '', month: '',
-  init(el) { this.el = el; this.month = todayStr().slice(0, 7); this.refresh(); },
+  init(el) { this.el = el; this.month = this.month || todayStr().slice(0, 7); this.refresh(); },
   items(type) {
     const k = type === 'income' ? 'kl_items_income' : 'kl_items_expense';
     const dflt = type === 'income' ? '零用錢,紅包,獎勵,存款利息,其他' : '零食,飲料,文具,玩具,書,存起來,其他';
