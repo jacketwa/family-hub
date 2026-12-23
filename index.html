@@ -1787,26 +1787,65 @@ Views.memo = {
     if (!it) { this.data = await api('memo.list', {}); it = this.data.items.find(i => i.item_id === itemId); }
     if (!it) return toast('找不到提醒');
     const inst = it.instance;
-    const hist = (it.history || []).map(h => `${mmdd(h.due_date)} ${({ done: '已完成', cancelled: '已取消' })[h.status] || h.status}`).join('、');
-    actionSheet(it.title + (inst ? '（' + (it.effective_start ? mmdd(it.effective_start) + '～' : '') + mmdd(it.effective_due) + (it.effective_time ? ' ' + it.effective_time : '') + '，' + daysLeftText(it.days_left) + '）' : '') + (hist ? '\n紀錄：' + hist : ''), [
+    const hist = (it.history || []).map(h => `${mmdd(h.due_date)} ${({ done: '已完成', cancelled: '已取消' })[h.status] || h.status}${h.acc ? '（記帳 ' + money(h.acc.amount) + '）' : ''}`).join('、');
+    const accMode = { ask: '完成時詢問記帳', auto: '完成時自動記帳' }[it.acc_mode];
+    actionSheet(it.title + (inst ? '（' + (it.effective_start ? mmdd(it.effective_start) + '～' : '') + mmdd(it.effective_due) + (it.effective_time ? ' ' + it.effective_time : '') + '，' + daysLeftText(it.days_left) + '）' : '') + (accMode ? '\n💳 ' + accMode + (it.acc_amount ? ' ' + money(it.acc_amount) : '') : '') + (hist ? '\n紀錄：' + hist : ''), [
       inst && { text: '✅ 完成' + (it.cycle_value ? '／更新下次日期' : ''), cls: 'primary', fn: () => this.doneForm(it) },
       inst && { text: '⏰ 延後', fn: () => this.postponeForm(it) },
       inst && { text: '🚫 取消這次' + (it.cycle_value ? '（依週期排下一次）' : ''), fn: async () => { if (await confirmBox('取消這次提醒？', '取消這次')) run('memo.instance.act', { inst_id: inst.inst_id, act: 'cancel', recorder_id: App.me }, '已取消'); } },
       { text: '✏️ 編輯' + (inst ? '' : '／重新啟用'), fn: () => this.openItemForm(it) },
+      it.reopen_id && { text: '↩ 復原最近一次完成', fn: () => this.reopen(it) },
       { text: '📨 立即測試通知', fn: () => run('memo.testNotify', { item_id: it.item_id }, '已送出測試通知') },
-      { text: '🗑 刪除提醒項目', cls: 'danger', fn: async () => { if (await confirmBox('刪除「' + it.title + '」？', '刪除')) run('memo.item.delete', { item_id: it.item_id }, '已刪除'); } }
+      { text: '🗑 刪除提醒項目', cls: 'danger', fn: () => this.remove(it) }
+    ]);
+  },
+
+  async reopen(it) {
+    let info;
+    try { info = await api('memo.reopenInfo', { inst_id: it.reopen_id }); } catch (e) { return toast('⚠ ' + e.message); }
+    const msg = ['復原「' + it.title + '」最近一次的完成？', '提醒會改回待辦。'];
+    if (info.acc) msg.push('⚠ 完成時記的帳會一起刪除：' + info.acc.text);
+    if (info.next_date) msg.push('⚠ 已排好的下一次（' + mmdd(info.next_date) + '）會移除');
+    if (!(await confirmBox(msg.join('\n'), '確定復原'))) return;
+    const r = await run('memo.instance.act', { inst_id: it.reopen_id, act: 'reopen', recorder_id: App.me });
+    toast('已復原' + (r.acc_deleted ? '，記帳已刪除' : ''));
+  },
+
+  async remove(it) {
+    if (!it.acc_count) {
+      if (await confirmBox('刪除「' + it.title + '」？', '刪除')) run('memo.item.delete', { item_id: it.item_id }, '已刪除');
+      return;
+    }
+    actionSheet('刪除「' + it.title + '」？\n⚠ 這個提醒完成時記過 ' + it.acc_count + ' 筆帳（共 ' + money(it.acc_total) + '）', [
+      { text: '🗑 提醒和記帳都刪除', cls: 'danger', fn: async () => { if (await confirmBox('確定刪除提醒，並刪除 ' + it.acc_count + ' 筆記帳？', '都刪除')) run('memo.item.delete', { item_id: it.item_id, with_acc: true }, '已刪除提醒與記帳'); } },
+      { text: '🗑 只刪提醒，記帳保留', fn: () => run('memo.item.delete', { item_id: it.item_id, with_acc: false }, '已刪除提醒，記帳保留') }
     ]);
   },
 
   doneForm(it) {
     const next = it.cycle_value ? addCycle(todayStr(), it.cycle_value, it.cycle_unit) : '';
+    const hasAcc = !!it.acc_mode;
+    const payerOpts = () => D.payers().map(p => ({ value: p.id, label: p.name, color: p.color }));
     openForm({
-      title: '完成：' + it.title, submitText: '完成', values: { next_date: next, schedule: !!next },
+      title: '完成：' + it.title, submitText: '完成',
+      values: { next_date: next, schedule: !!next, do_acc: hasAcc, type: it.acc_type || 'expense', amount: it.acc_amount || '',
+        cat_id: it.acc_cat_id || it.acc_default_cat || D.setting((it.acc_type || 'expense') === 'income' ? 'acc_default_income_cat_id' : 'acc_default_expense_cat_id', ''), payer_id: it.acc_payer_id || 'FUND', note: it.acc_note || it.title },
       fields: [
-        { key: 'schedule', label: '排定下一次', type: 'checkbox', rerender: true },
-        { key: 'next_date', label: '下一次到期日（預設 = 今天 + 原週期，可修改）', type: 'date', show: x => x.schedule }
+        { key: 'schedule', label: '排定下一次', type: 'checkbox', rerender: true, show: () => !!it.cycle_value },
+        { key: 'next_date', label: '下一次到期日（預設 = 今天 + 原週期，可修改）', type: 'date', show: x => x.schedule },
+        { key: 'do_acc', label: '💳 同時記帳' + (hasAcc ? '' : '（這個提醒沒有設定記帳，也可以這次記）'), type: 'checkbox', rerender: true },
+        { key: 'type', label: '收支', type: 'seg', options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }], show: x => x.do_acc },
+        { key: 'amount', label: '金額', type: 'number', big: true, show: x => x.do_acc },
+        { key: 'cat_id', label: '分類', type: 'catpick', catModule: 'acc', kind: x => x.type, show: x => x.do_acc },
+        { key: 'payer_id', label: '付款來源／收入歸入', type: 'chips', options: payerOpts, show: x => x.do_acc },
+        { key: 'note', label: '品項', type: 'text', show: x => x.do_acc }
       ],
-      onSubmit: x => run('memo.instance.act', { inst_id: it.instance.inst_id, act: 'done', next_date: x.schedule ? x.next_date : '', recorder_id: App.me }, x.schedule && x.next_date ? '已完成，下次 ' + mmdd(x.next_date) : '已完成')
+      onSubmit: x => {
+        if (x.do_acc && !(Number(x.amount) > 0)) { toast('請輸入金額'); throw new Error('請輸入金額'); }
+        const acc = x.do_acc ? { type: x.type, amount: Number(x.amount), cat_id: x.cat_id, payer_id: x.payer_id, note: x.note } : 'skip';
+        return run('memo.instance.act', { inst_id: it.instance.inst_id, act: 'done', next_date: x.schedule ? x.next_date : '', acc, recorder_id: App.me },
+          (x.do_acc ? '已完成並記帳 ' + money(x.amount) : '已完成') + (x.schedule && x.next_date ? '，下次 ' + mmdd(x.next_date) : ''));
+      }
     });
   },
 
@@ -1826,7 +1865,8 @@ Views.memo = {
       title: isNew ? '新增提醒' : '編輯提醒', submitText: '儲存',
       values: Object.assign({
         title: '', cat_id: (D.cats('memo')[0] || {}).cat_id || '', due_date: todayStr(), cycle_value: '', cycle_unit: 'month', lead_days: '',
-        recipient_ids: D.parents().map(m => m.member_id), channels: ['line'], note: ''
+        recipient_ids: D.parents().map(m => m.member_id), channels: ['line'], note: '',
+        acc_mode: '', acc_type: 'expense', acc_amount: '', acc_cat_id: '', acc_payer_id: 'FUND', acc_note: ''
       }, v, {
         due_date: v.effective_due || v.due_date || todayStr(),
         start_date: v.effective_start !== undefined ? v.effective_start : (v.instance ? '' : (v.start_date || '')),
@@ -1845,7 +1885,14 @@ Views.memo = {
         { key: 'recipient_ids', label: '通知對象', type: 'multichips', options: () => opt(recips, 'member_id', 'name'), required: true },
         { key: 'channels', label: '通知方式', type: 'multichips', options: [{ value: 'line', label: 'LINE' }, { value: 'email', label: 'Email' }, { value: 'calendar', label: 'Google 日曆' }], required: true },
         { key: 'lead_days', label: '提前幾天提醒（逗號分隔，空白 = 預設 ' + D.setting('memo_default_lead_days', '7,1') + '）', type: 'text', placeholder: '例：14,3' },
-        { key: 'note', label: '備註', type: 'textarea' }
+        { key: 'note', label: '備註', type: 'textarea' },
+        { key: 'acc_mode', label: '💳 完成時記帳', type: 'seg', options: [{ value: '', label: '不記帳' }, { value: 'ask', label: '詢問' }, { value: 'auto', label: '自動記帳' }],
+          help: '詢問：完成時確認金額再記（可改金額或不記）；自動：完成就直接記，沒填金額時改為詢問。每期金額固定的建議用「固定收支」' },
+        { key: 'acc_type', label: '收支', type: 'seg', options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }], show: x => !!x.acc_mode, rerender: true },
+        { key: 'acc_amount', label: '預估金額（選填，完成時可改）', type: 'number', show: x => !!x.acc_mode },
+        { key: 'acc_cat_id', label: '記帳分類', type: 'catpick', catModule: 'acc', kind: x => x.acc_type, show: x => !!x.acc_mode },
+        { key: 'acc_payer_id', label: '付款來源／收入歸入', type: 'chips', options: () => D.payers().map(p => ({ value: p.id, label: p.name, color: p.color })), show: x => !!x.acc_mode },
+        { key: 'acc_note', label: '記帳品項（空白 = 提醒名稱）', type: 'text', show: x => !!x.acc_mode }
       ],
       onSubmit: x => {
         if (x.start_date && x.start_date > x.due_date) { toast('起日不能晚於迄日'); throw new Error('起日不能晚於迄日'); }
