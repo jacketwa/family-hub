@@ -277,16 +277,89 @@ function backend(action, params, token) {
   }).then(r => { if (!r.ok) throw new Error('連線失敗（' + r.status + '）'); return r.json(); })
     .catch(e => { throw new Error(/Failed to fetch|NetworkError|Load failed/.test(e.message) ? '無法連線，請檢查網路' : e.message); });
 }
-function api(action, params) {
+/* ---------- v2.7 讀取快取（手機端）----------
+ * 讀取類操作的結果存在手機，以「資料版本＋今天＋登入者」為準：
+ *   - 版本相同 → 直接用，不連線（瞬間）
+ *   - 版本不同（有人改過資料）→ 先顯示舊的，背景抓新的，抓到後自動重畫
+ */
+const READ_RE = /^(memo\.list|acc\.overview|acc\.report|inv\.overview|pts\.(summary|list|pending|monthPreview|trend)|kl\.list)$/;
+const RC = {
+  MAX: 40,
+  key(action, params) {
+    const p = {};
+    Object.keys(params || {}).sort().forEach(k => { if (k !== 'recorder_id' && params[k] !== undefined && params[k] !== '') p[k] = params[k]; });
+    return (App.me || '') + '|' + action + '|' + JSON.stringify(p);
+  },
+  idx() { return LS.get('rc_idx', {}); },
+  get(k) { return this.idx()[k] ? LS.get('rc_' + this.idx()[k].n, null) : null; },
+  put(k, ver, data) {
+    const idx = this.idx();
+    const n = (idx[k] && idx[k].n) || Math.random().toString(36).slice(2, 10);
+    let json; try { json = JSON.stringify({ ver, today: todayStr(), data }); } catch (e) { return; }
+    if (json.length > 300000) return;
+    try { localStorage.setItem('fh_rc_' + n, json); } catch (e) { this.clear(); return; }
+    idx[k] = { n, t: Date.now() };
+    Object.keys(idx).sort((a, b) => idx[b].t - idx[a].t).slice(this.MAX).forEach(x => { try { localStorage.removeItem('fh_rc_' + idx[x].n); } catch (e) { } delete idx[x]; });
+    LS.set('rc_idx', idx);
+  },
+  clear() { const idx = this.idx(); Object.keys(idx).forEach(x => { try { localStorage.removeItem('fh_rc_' + idx[x].n); } catch (e) { } }); LS.set('rc_idx', {}); },
+  fresh(e) { return e && App.ver && e.ver === App.ver && e.today === todayStr(); }
+};
+let _rerenderTimer = null;
+function rerenderCurrent() {
+  clearTimeout(_rerenderTimer);
+  _rerenderTimer = setTimeout(() => {
+    Object.keys(Views).forEach(k => { if (Views[k]._inited && k !== App.view) App.dirty[k] = true; });
+    const v = Views[App.view];
+    if (v && v._inited && v.refresh) v.refresh();
+  }, 80);
+}
+
+function apiRaw(action, params) {
   setLoading(1);
   return backend(action, params || {}, LS.get('token', '')).then(r => {
     setLoading(-1);
     if (!r || !r.ok) throw new Error(r ? r.error : '沒有回應');
+    if (r.ver) App.ver = r.ver; // 伺服器目前的資料版本
     return r.data;
   }, e => { setLoading(-1); throw e; }).catch(e => {
     if (String(e && e.message) === 'NEED_LOGIN' && action !== 'init') { App.showLogin(); throw new Error('請重新登入'); }
     throw e;
   });
+}
+
+function api(action, params) {
+  if (!READ_RE.test(action) || !App.me) return apiRaw(action, params);
+  const k = RC.key(action, params);
+  const e = RC.get(k);
+  if (RC.fresh(e)) { App.checkFresh(); return Promise.resolve(e.data); }
+  const net = apiRaw(action, params).then(d => { RC.put(k, App.ver, d); return d; });
+  if (!e) return net;
+  // 有舊資料：先用舊的，背景更新；內容有變才重畫
+  net.then(d => { if (JSON.stringify(d) !== JSON.stringify(e.data)) rerenderCurrent(); }).catch(() => {});
+  return Promise.resolve(e.data);
+}
+
+/** 背景預先載入（一次請求）：把常用頁面的資料先放進手機快取 */
+async function prefetch() {
+  if (!App.me || !App.boot) return;
+  const month = todayStr().slice(0, 7);
+  const reads = App.isKid()
+    ? [['pts.summary', {}], ['pts.list', { limit: 60 }], ['pts.pending', {}], ['kl.list', { month }]]
+    : [['memo.list', {}], ['acc.overview', { month }], ['inv.overview', {}], ['pts.summary', {}], ['pts.list', { limit: 60 }], ['pts.pending', {}], ['pts.monthPreview', { month: '' }], ['kl.list', { month }]];
+  const need = reads.filter(r => !RC.fresh(RC.get(RC.key(r[0], r[1]))));
+  // 行事曆：前後各一個月
+  const cal = [];
+  if (Views.calendar && Views.calendar.monthRange) [-1, 1].forEach(n => {
+    const r = Views.calendar.monthRange(addMonths(todayStr().slice(0, 7) + '-01', n).slice(0, 7));
+    const c = CalCache.get(r.from + '|' + r.to);
+    if (!(c && App.ver && c.ver === App.ver)) cal.push(r);
+  });
+  if (!need.length && !cal.length) return;
+  let res;
+  try { res = await apiRaw('batch', { calls: need.map(r => ({ action: r[0], params: r[1] })).concat(cal.map(r => ({ action: 'calendar.get', params: r }))) }); } catch (e) { return; }
+  need.forEach((r, i) => { if (res[i] && res[i].ok) RC.put(RC.key(r[0], r[1]), res[i].ver || App.ver, res[i].data); });
+  cal.forEach((r, i) => { const x = res[need.length + i]; if (x && x.ok) CalCache.put(x.data); });
 }
 /** 呼叫 API，失敗顯示訊息；成功可顯示 okMsg 並通知各頁更新 */
 async function run(action, params, okMsg) {
@@ -450,7 +523,17 @@ function openForm(cfg) {
       const miss = cfg.fields.filter(f => f.required && (!f.show || f.show(vals)) && (vals[f.key] === undefined || vals[f.key] === '' || (Array.isArray(vals[f.key]) && !vals[f.key].length)));
       if (miss.length) return toast('請填寫：' + miss.map(f => f.label).join('、'));
       const btn = wrap.querySelector('[data-submit]'); btn.disabled = true;
-      try { await cfg.onSubmit(vals); s.close(); } catch (e) { btn.disabled = false; }
+      if (cfg.optimistic === false) {
+        try { await cfg.onSubmit(vals); s.close(); } catch (e) { btn.disabled = false; }
+        return;
+      }
+      // v2.7 先關表單、背景儲存；失敗時把表單（含剛填的內容）重新打開
+      let p;
+      try { p = cfg.onSubmit(vals); } catch (e) { btn.disabled = false; return; }
+      if (!p || typeof p.then !== 'function') { s.close(); return; }
+      s.close();
+      const t = setTimeout(() => toast('儲存中…', 1500), 250);
+      p.then(() => clearTimeout(t), () => { clearTimeout(t); openForm(Object.assign({}, cfg, { values: vals })); });
     };
     const first = wrap.querySelector('input.big'); if (first && !first.value) setTimeout(() => first.focus(), 50);
   }
@@ -527,6 +610,8 @@ const App = {
     document.body.classList.toggle('kidmode', App.isKid());
     App.renderMe();
     App.show(LS.get('view', App.isKid() ? 'apps' : 'calendar'));
+    // v2.7 開好畫面後，背景一次預先載入其他頁面的資料
+    setTimeout(() => (App.ready || Promise.resolve()).then(() => prefetch()).catch(() => {}), 1500);
   },
   isKid() { return !!App.role && App.role !== 'parent'; },
   applyInit(r) {
@@ -610,7 +695,7 @@ const App = {
     if (d.needFamilyCode) { toast('請先輸入家庭碼'); if (fam) fam.focus(); else App.showLogin(null, true); return; }
     if (famCode) extra = Object.assign({}, extra || {}, { family_code: famCode });
     if (d.needNewPin) return openForm({
-      title: m.name + '：設定密碼', submitText: '設定並登入',
+      title: m.name + '：設定密碼', submitText: '設定並登入', optimistic: false,
       fields: [
         { key: 'new_pin', label: '新密碼（4–6 位數字）', type: 'password', big: true, required: true },
         { key: 'again', label: '再輸入一次', type: 'password', required: true, help: '之後在這支或其他手機登入「' + m.name + '」都要輸入；忘記可由管理者在 Apps Script 重設' }
@@ -631,7 +716,7 @@ const App = {
     App.restart();
   },
   askPin(title, fn) {
-    openForm({ title, submitText: '確定', fields: [{ key: 'pin', label: '密碼', type: 'password', big: true, required: true }], onSubmit: v => fn(v.pin) });
+    openForm({ title, submitText: '確定', optimistic: false, fields: [{ key: 'pin', label: '密碼', type: 'password', big: true, required: true }], onSubmit: v => fn(v.pin) });
   },
   async logout(pin) {
     if (!pin && !await confirmBox('登出這支手機？之後要重新選擇身分。', '登出')) return;
@@ -650,6 +735,7 @@ const App = {
     Object.keys(Views).forEach(k => { Views[k]._inited = false; });
     document.querySelectorAll('section.view').forEach(sec => { sec.innerHTML = ''; });
     App.started = false; App.boot = null; App.ver = null; App.dirty = {};
+    if (!LS.get('token', '')) { RC.clear(); LS.set('cal_cache', {}); CalCache.mem = null; } // 登出：清掉手機裡的資料快取
     App.me = LS.get('me', null) || null; App.role = LS.get('role', '') || '';
     App.start();
   },
@@ -670,7 +756,7 @@ const App = {
   },
   /** 任何寫入後：目前頁立即更新，其他頁標記待更新 */
   changed(action) {
-    App.ver = null; // 資料已變，下次讀行事曆一律向伺服器確認
+    // v2.7 寫入的回應已帶回新的資料版本（App.ver），各頁快取自動視為舊資料
     Object.keys(Views).forEach(k => { if (Views[k]._inited) App.dirty[k] = true; });
     if (/^(core\.|inv\.confirm|inv\.reopen|inv\.save|pts\.|kl\.)/.test(action)) App.reloadBoot();
     const v = Views[App.view];
@@ -773,6 +859,12 @@ Views.calendar = {
   },
 
   /** 開啟網頁時預設顯示的範圍（給 App.start 一起向伺服器要資料） */
+  monthRange(ym) {
+    const first = ym + '-01';
+    const from = addDays(first, -parseYmd(first).getDay());
+    const last = addDays(addMonths(first, 1), -1);
+    return { from, to: addDays(last, 6 - parseYmd(last).getDay()) };
+  },
   defaultRange() {
     const save = { month: this.month, mode: this.mode, selected: this.selected };
     this.month = todayStr().slice(0, 7); this.selected = todayStr(); this.mode = LS.get('cal_mode', 'month');
@@ -2038,7 +2130,7 @@ Costco 2626 公基金
     this.el.querySelectorAll('details.sec[data-sec]').forEach(d => d.addEventListener('toggle', () => { if (d.open && !d._done && this[d.dataset.sec]) { d._done = true; this[d.dataset.sec](d.querySelector('.body')); } }));
     const pinBtn = this.el.querySelector('#setPinBtn');
     if (pinBtn) pinBtn.onclick = () => openForm({
-      title: '修改我的密碼', submitText: '儲存',
+      title: '修改我的密碼', submitText: '儲存', optimistic: false,
       fields: [{ key: 'old_pin', label: '目前的密碼', type: 'password', required: true }, { key: 'pin', label: '新密碼（4–6 位數字）', type: 'password', required: true }, { key: 'again', label: '再輸入一次', type: 'password', required: true }],
       onSubmit: v => { if (v.pin !== v.again) { toast('兩次輸入不一樣'); throw new Error('不一致'); } return run('auth.setPin', v, '密碼已更新'); }
     });
