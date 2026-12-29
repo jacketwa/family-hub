@@ -1787,9 +1787,10 @@ Views.memo = {
     if (!it) { this.data = await api('memo.list', {}); it = this.data.items.find(i => i.item_id === itemId); }
     if (!it) return toast('找不到提醒');
     const inst = it.instance;
-    const hist = (it.history || []).map(h => `${mmdd(h.due_date)} ${({ done: '已完成', cancelled: '已取消' })[h.status] || h.status}${h.acc ? '（記帳 ' + money(h.acc.amount) + '）' : ''}`).join('、');
+    const hist = (it.history || []).map(h => `${mmdd(h.due_date)} ${h.done_by === 'AUTO' ? '自動完成' : (({ done: '已完成', cancelled: '已取消' })[h.status] || h.status)}${h.acc ? '（記帳 ' + money(h.acc.amount) + '）' : ''}`).join('、');
     const accMode = { ask: '完成時詢問記帳', auto: '完成時自動記帳' }[it.acc_mode];
-    actionSheet(it.title + (inst ? '（' + (it.effective_start ? mmdd(it.effective_start) + '～' : '') + mmdd(it.effective_due) + (it.effective_time ? ' ' + it.effective_time : '') + '，' + daysLeftText(it.days_left) + '）' : '') + (accMode ? '\n💳 ' + accMode + (it.acc_amount ? ' ' + money(it.acc_amount) : '') : '') + (hist ? '\n紀錄：' + hist : ''), [
+    const odMode = { repeat: '過期持續提醒', auto: '過期自動完成' }[it.overdue_mode];
+    actionSheet(it.title + (inst ? '（' + (it.effective_start ? mmdd(it.effective_start) + '～' : '') + mmdd(it.effective_due) + (it.effective_time ? ' ' + it.effective_time : '') + '，' + daysLeftText(it.days_left) + '）' : '') + (accMode ? '\n💳 ' + accMode + (it.acc_amount ? ' ' + money(it.acc_amount) : '') : '') + (odMode ? '\n⌛ ' + odMode : '') + (hist ? '\n紀錄：' + hist : ''), [
       inst && { text: '✅ 完成' + (it.cycle_value ? '／更新下次日期' : ''), cls: 'primary', fn: () => this.doneForm(it) },
       inst && { text: '⏰ 延後', fn: () => this.postponeForm(it) },
       inst && { text: '🚫 取消這次' + (it.cycle_value ? '（依週期排下一次）' : ''), fn: async () => { if (await confirmBox('取消這次提醒？', '取消這次')) run('memo.instance.act', { inst_id: inst.inst_id, act: 'cancel', recorder_id: App.me }, '已取消'); } },
@@ -1866,7 +1867,7 @@ Views.memo = {
       values: Object.assign({
         title: '', cat_id: (D.cats('memo')[0] || {}).cat_id || '', due_date: todayStr(), cycle_value: '', cycle_unit: 'month', lead_days: '',
         recipient_ids: D.parents().map(m => m.member_id), channels: ['line'], note: '',
-        acc_mode: '', acc_type: 'expense', acc_amount: '', acc_cat_id: '', acc_payer_id: 'FUND', acc_note: ''
+        acc_mode: '', acc_type: 'expense', acc_amount: '', acc_cat_id: '', acc_payer_id: 'FUND', acc_note: '', overdue_mode: ''
       }, v, {
         due_date: v.effective_due || v.due_date || todayStr(),
         start_date: v.effective_start !== undefined ? v.effective_start : (v.instance ? '' : (v.start_date || '')),
@@ -1886,6 +1887,8 @@ Views.memo = {
         { key: 'channels', label: '通知方式', type: 'multichips', options: [{ value: 'line', label: 'LINE' }, { value: 'email', label: 'Email' }, { value: 'calendar', label: 'Google 日曆' }], required: true },
         { key: 'lead_days', label: '提前幾天提醒（逗號分隔，空白 = 預設 ' + D.setting('memo_default_lead_days', '7,1') + '）', type: 'text', placeholder: '例：14,3' },
         { key: 'note', label: '備註', type: 'textarea' },
+        { key: 'overdue_mode', label: '⌛ 過期後', type: 'seg', options: [{ value: '', label: '提醒一次' }, { value: 'repeat', label: '持續提醒' }, { value: 'auto', label: '自動完成' }],
+          help: '提醒一次：過期隔天提醒一次；持續提醒：每天早上提醒，直到完成、延後或取消；自動完成：到期日過後自動標為完成、不再提醒（週期提醒會依原到期日排下一次）' },
         { key: 'acc_mode', label: '💳 完成時記帳', type: 'seg', options: [{ value: '', label: '不記帳' }, { value: 'ask', label: '詢問' }, { value: 'auto', label: '自動記帳' }],
           help: '詢問：完成時確認金額再記（可改金額或不記）；自動：完成就直接記，沒填金額時改為詢問。每期金額固定的建議用「固定收支」' },
         { key: 'acc_type', label: '收支', type: 'seg', options: [{ value: 'expense', label: '支出' }, { value: 'income', label: '收入' }], show: x => !!x.acc_mode, rerender: true },
