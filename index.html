@@ -323,7 +323,7 @@ function apiRaw(action, params) {
     if (r.ver) App.ver = r.ver; // 伺服器目前的資料版本
     return r.data;
   }, e => { setLoading(-1); throw e; }).catch(e => {
-    if (String(e && e.message) === 'NEED_LOGIN' && action !== 'init') { App.showLogin(); throw new Error('請重新登入'); }
+    if (String(e && e.message) === 'NEED_LOGIN' && action !== 'init') { LS.set('token', ''); App.showLogin(); throw new Error('請重新登入'); }
     throw e;
   });
 }
@@ -615,7 +615,11 @@ const App = {
   },
   isKid() { return !!App.role && App.role !== 'parent'; },
   applyInit(r) {
-    if (r.needLogin) { App.showLogin(r.members, !!r.needFamilyCode); return r; }
+    if (r.needLogin) {
+      // 伺服器說沒登入：手機裡的通行證已失效（過期、密碼重設、被登出），清掉以免擋住家庭碼欄位
+      LS.set('token', '');
+      App.showLogin(r.members, !!r.needFamilyCode); return r;
+    }
     App.ver = r.version; App.lastCheck = Date.now();
     if (r.me) {
       const roleChanged = App.role && App.role !== r.me.role;
@@ -680,7 +684,7 @@ const App = {
     let box = document.getElementById('loginBox');
     if (!box) { box = document.createElement('div'); box.id = 'loginBox'; box.className = 'login'; document.body.appendChild(box); }
     box.innerHTML = `<div class="login-box"><h2>家庭整合系統</h2><div class="muted">請選擇你是誰</div>
-      ${App._needFam && !LS.get('token', '') ? `<div style="margin-top:16px"><input id="famCode" type="password" autocomplete="off" placeholder="家庭碼（第一次在這支手機登入）"
+      ${App._needFam ? `<div style="margin-top:16px"><input id="famCode" type="password" autocomplete="off" placeholder="家庭碼（第一次在這支手機登入）"
         style="width:100%;border:2px solid var(--line);border-radius:12px;padding:12px;font-size:16px;text-align:center;background:#fff"></div>` : ''}
       <div class="who">${members.map(m => `<button data-m="${esc(m.member_id)}" style="border-color:${esc(m.color || 'var(--line)')}">
         <span class="dot" style="background:${esc(m.color)}"></span> ${esc(m.name)}<span class="tiny">${m.role === 'parent' ? (m.has_pin ? '🔒 輸入密碼' : '第一次：設定密碼') : '小朋友'}</span></button>`).join('')}</div>
@@ -692,7 +696,13 @@ const App = {
     const fam = document.getElementById('famCode');
     const famCode = (extra && extra.family_code) || (fam ? fam.value.trim() : '');
     try { d = await api('auth.login', Object.assign({ member_id: m.member_id, family_code: famCode }, extra || {})); } catch (e) { return toast('⚠ ' + e.message); }
-    if (d.needFamilyCode) { toast('請先輸入家庭碼'); if (fam) fam.focus(); else App.showLogin(null, true); return; }
+    if (d.needFamilyCode) {
+      LS.set('token', '');
+      if (!fam) { App._needFam = true; await App.showLogin(App._loginMembers || null, true); }
+      toast('請先輸入家庭碼');
+      const f = document.getElementById('famCode'); if (f) f.focus();
+      return;
+    }
     if (famCode) extra = Object.assign({}, extra || {}, { family_code: famCode });
     if (d.needNewPin) return openForm({
       title: m.name + '：設定密碼', submitText: '設定並登入', optimistic: false,
